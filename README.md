@@ -1,2 +1,56 @@
-# menugrove
-A lightweight, modular and extensible macOS menu bar toolbox. Built with Swift and SwiftUI.
+# MenuGrove
+
+一个原生 macOS 菜单栏工具箱。第一版提供应用启动和按应用设置代理。点击菜单栏的实时数据即可打开，无需刘海屏。
+
+## 本机构建
+
+需要 macOS 15 或更高版本、Xcode 16 或更高版本。用 Xcode 打开 `Package.swift`，或运行以下命令。
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+swift test -j 3
+./scripts/build.sh
+open .build/MenuGrove.app
+```
+
+构建脚本仅为本机使用做临时签名，没有公证或自动安装。可将生成的应用复制到 ~/Applications。
+
+## 菜单栏
+
+每秒更新 CPU 使用率、物理内存占用估算值和上下行速率。内存按内部页减可清除页，再加有线页和压缩器占用计算。↓ 为下载，↑ 为上传，K/M/G 使用十进制字节单位。汇总 en 和 pdp_ip 接口，避免重复计算 VPN 隧道和回环流量。
+
+点击实时数据，面板从内屏刘海正下方居中展开。没有刘海时使用菜单栏所在屏幕的顶部中央。再次点击实时数据、按 Esc 或点击外部即可收起。面板不会修改壁纸或菜单栏背景。
+
+## 使用
+
+1. 在「管理应用」选择或拖入应用。首次启动时若已安装 ChatGPT，会自动添加。移除列表条目不会卸载应用。
+2. 打开「管理应用 → 代理设置」，选择配置来源与绕过规则，点击「保存并检测」。
+3. 完全退出目标应用后，从 MenuGrove 菜单启动。对已运行应用仅切换到前台，避免中断工作。
+
+| 策略 | 本地端口可达 | 端口未响应 |
+| --- | --- | --- |
+| 自动检测 | 传入代理变量 | 默认启动 |
+| 代理必需 | 传入代理变量 | 阻止启动 |
+| 默认启动 | 使用原环境 | 使用原环境 |
+
+## 代理设置
+
+- 自动检测优先读取 macOS 启用的静态代理，按 HTTPS、HTTP、SOCKS 排序。没有静态配置才使用备用地址，初始值为 HTTP 127.0.0.1:7890。不会扫描其他端口。
+- 系统代理仅读取静态地址，不解析 PAC、认证信息或系统例外列表。没有代理时按不可用处理。
+- 导入配置文件支持最多 8 MB 的 UTF-8 YAML 或 JSON，只读取顶层整数 mixed-port、port、socks-port，按此顺序选取首个启用端口。使用 127.0.0.1，混合端口按 HTTP 使用。YAML 仅支持独立行的简单字段，不展开锚点或嵌套结构。不保存原文件、节点或订阅，源文件变化后需重新导入。
+- 手动配置可填 HTTP 或 SOCKS5 主机名、IP 和端口。旧版配置自动转为手动配置并保留原绕过列表。
+- 兼容 API 通过本机 127.0.0.1 的控制端口（默认 9090）只读请求 GET /configs，显示运行模式并读取代理端口。仅支持这一 Clash 兼容接口。可选 Bearer 密钥仅在内存中使用，重启后需要重新填写。请确认端口可信。
+
+打开面板或管理窗口时刷新，显示期间每 30 秒重新检测。按代理策略启动前也会重新读取。运行中的应用需完全退出后再启动才能更换环境变量。
+
+HTTP 使用 HTTPS_PROXY，SOCKS5 使用指向 socks5h:// 的 HTTPS_PROXY 和 ALL_PROXY。NO_PROXY 默认为空，可选择仅本机、本机和局域网或自定义。子进程可能继承这些变量。检测只确认 TCP 端口可达，无法确认监听者身份、代理出口或特定请求是否走代理。请使用可信的地址。部分应用忽略环境变量或 CIDR 规则。默认启动仍可能遵循系统代理。MenuGrove 不改变系统 DNS、TUN、全局环境或目标应用文件。
+
+配置保存在 `~/Library/Application Support/MenuGrove/preferences.json`。退出 MenuGrove 不会停止已启动的应用。
+
+## 结构
+
+- GroveCore 负责应用条目、策略判断和配置模型。
+- MenuGrove 负责菜单栏、管理窗口、端口检测和 NSWorkspace 启动。
+- Tests 包含策略和配置往返测试。
+
+MIT 许可证，见 [LICENSE](LICENSE)。

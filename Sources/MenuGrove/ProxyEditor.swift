@@ -1,0 +1,151 @@
+import SwiftUI
+import GroveCore
+import UniformTypeIdentifiers
+
+private extension ProxySource {
+    var symbol: String {
+        switch self {
+        case .automatic: "wand.and.stars"
+        case .system: "desktopcomputer"
+        case .file: "doc.badge.plus"
+        case .manual: "slider.horizontal.3"
+        case .controller: "point.3.connected.trianglepath.dotted"
+        }
+    }
+}
+
+struct ProxyEditor: View {
+    @EnvironmentObject var model: Launcher
+    @State private var draft = ProxySettings()
+    @State private var port = ""
+    @State private var apiPort = ""
+    @State private var secret = ""
+    @State private var importError = ""
+
+    private var valid: Bool {
+        switch draft.source {
+        case .automatic, .manual: draft.manual.valid
+        case .file: draft.imported != nil
+        case .controller: (1...65535).contains(draft.controllerPort) && !secret.contains(where: \.isNewline)
+        case .system: true
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("代理设置").font(.system(size: 19, weight: .bold))
+                Spacer()
+                if draft != model.prefs.proxy || secret != model.token {
+                    Text("尚未保存").foregroundStyle(.secondary)
+                }
+            }
+            Group {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        ForEach(ProxySource.allCases, id: \.self) { source in
+                            let selected = draft.source == source
+                            Button { draft.source = source } label: {
+                                VStack(spacing: 7) {
+                                    Image(systemName: source.symbol).font(.system(size: 17))
+                                    Text(source.label).font(.callout.weight(.medium))
+                                }
+                                .frame(maxWidth: .infinity).frame(height: 64)
+                                .foregroundStyle(selected ? Color.grove : .secondary)
+                                .background(selected ? Color.mintWash : .paper, in: RoundedRectangle(cornerRadius: 13))
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }.padding(.bottom, 4)
+                    sourceFields
+                    Divider()
+                    Picker("绕过规则", selection: $draft.bypass) {
+                        ForEach(Bypass.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    if draft.bypass == .custom {
+                        TextField("NO_PROXY，用英文逗号分隔", text: $draft.manual.bypass)
+                    }
+                }.padding(18).background(Color.surface, in: RoundedRectangle(cornerRadius: 18))
+            }
+            .textFieldStyle(.roundedBorder)
+            .onChange(of: port) { _, value in draft.manual.port = Int(value) ?? 0 }
+            .onChange(of: apiPort) { old, value in
+                if !old.isEmpty && value != String(model.prefs.proxy.controllerPort) { secret = "" }
+                draft.controllerPort = Int(value) ?? 0
+            }
+            Text("DNS 和分流由代理服务或应用处理。检测只确认 TCP 端口可达，请使用可信的代理。")
+                .font(.callout).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            HStack {
+                Spacer()
+                Button("保存并检测") {
+                    model.message = ""
+                    model.token = draft.source == .controller ? secret : ""
+                    secret = model.token
+                    model.prefs.proxy = draft
+                    Task { await model.refresh() }
+                }.buttonStyle(GroveAction(primary: true)).disabled(!valid)
+            }
+        }.onAppear {
+            draft = model.prefs.proxy
+            port = String(draft.manual.port)
+            apiPort = String(draft.controllerPort)
+            secret = model.token
+        }
+    }
+
+    @ViewBuilder private var sourceFields: some View {
+        switch draft.source {
+        case .automatic, .manual:
+            if draft.source == .automatic {
+                hint("优先使用系统静态代理。未配置时使用下方备用地址。")
+            }
+            HStack {
+                Picker("协议", selection: $draft.manual.kind) {
+                    ForEach(ProxyKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.frame(width: 145)
+                TextField("主机名或 IP", text: $draft.manual.host)
+                Text(":")
+                TextField("端口", text: $port).frame(width: 80)
+            }
+            if !valid { hint("请填写有效主机和 1–65535 的端口，无需协议前缀。") }
+        case .system:
+            hint("按 HTTPS、HTTP、SOCKS 顺序读取 macOS 静态代理。未启用时视为不可用。暂不解析 PAC。")
+        case .file:
+            HStack {
+                Button("选择 YAML 或 JSON…", action: loadFile)
+                if let e = draft.imported { Text(e.kind.rawValue + "  " + e.address).monospacedDigit() }
+            }
+            hint(importError.isEmpty ? "仅导入本机监听端口，依次读取 mixed-port、port、socks-port。文件更新后需重新导入。" : importError)
+        case .controller:
+            DisclosureGroup("高级设置 · Clash 兼容 API", isExpanded: $expanded) {
+                HStack {
+                    Text("127.0.0.1 :")
+                    TextField("控制端口", text: $apiPort).frame(width: 72)
+                    SecureField("密钥（可选，仅本次运行）", text: $secret)
+                }.padding(.top, 6)
+            }
+            hint("只读访问本机 /configs，获取监听端口和运行模式。仅向可信控制端口提供密钥。")
+        }
+    }
+    @State private var expanded = true
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func loadFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.yaml, .json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        draft.imported = nil
+        importError = "无法读取有效的顶层监听端口，请检查文件格式和大小（最多 8 MB）。"
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? handle.close() }
+        let limit = 8 * 1024 * 1024
+        guard let data = try? handle.read(upToCount: limit + 1), data.count <= limit,
+              let endpoint = ListenerConfig.importedEndpoint(data) else { return }
+        draft.imported = endpoint
+        importError = ""
+    }
+}

@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+swift build -c release -j 3
+bin="$(swift build -c release --show-bin-path)"
+app="$PWD/.build/MenuGrove.app"
+mkdir -p "$app/Contents/MacOS"
+install -m 755 "$bin/MenuGrove" "$app/Contents/MacOS/MenuGrove"
+cat > "$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>io.github.elvesyuki.MenuGrove</string>
+<key>CFBundleName</key><string>MenuGrove</string>
+<key>CFBundleExecutable</key><string>MenuGrove</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+plutil -lint "$app/Contents/Info.plist"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+echo "$app"
