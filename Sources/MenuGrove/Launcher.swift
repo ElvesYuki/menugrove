@@ -55,7 +55,7 @@ func checkPort(_ endpoint: Endpoint) async -> Bool {
 
 @MainActor
 final class Launcher: ObservableObject {
-    @Published var prefs = Preferences() { didSet { save() } }
+    @Published var prefs = Preferences() { didSet { if !loading { save() } } }
     @Published var reachable: Bool?
     @Published var resolved: Endpoint?
     @Published var detail = ""
@@ -63,28 +63,64 @@ final class Launcher: ObservableObject {
     private var probeID = UUID()
     @Published var message = ""
     @Published var launchingID: String?
-    private var writable = true
-    private let file = URL.applicationSupportDirectory.appending(path: "MenuGrove/preferences.json")
+    @Published private(set) var storageError: String?
+    @Published private(set) var needsRecovery = false
+    private var loading = false
+    private let store: PreferenceStore
+    var hasBackup: Bool { store.hasBackup }
 
-    init() {
-        if FileManager.default.fileExists(atPath: file.path) {
-            do { prefs = try JSONDecoder().decode(Preferences.self, from: Data(contentsOf: file)) }
-            catch { writable = false; message = "配置读取失败，已暂停保存以保护原文件" }
-        } else {
-            let url = URL(fileURLWithPath: "/Applications/ChatGPT.app")
-            if FileManager.default.fileExists(atPath: url.path) { add(url) }
+    init(directory: URL = URL.applicationSupportDirectory.appending(path: "MenuGrove")) {
+        store = PreferenceStore(directory: directory)
+        do {
+            if let saved = try store.load() {
+                // Initialize the wrapper directly so opening the app never rotates the backup.
+                _prefs = Published(initialValue: saved)
+                do { try store.ensureBackup() }
+                catch { storageError = "无法创建配置备份：\(error.localizedDescription)" }
+            } else {
+                let url = URL(fileURLWithPath: "/Applications/ChatGPT.app")
+                if FileManager.default.fileExists(atPath: url.path) { add(url) }
+            }
+        } catch {
+            needsRecovery = true
+            storageError = "配置读取失败，已暂停编辑。恢复前会保留原文件。"
         }
     }
 
-    private func save() {
-        guard writable else { return }
+    func save() {
+        guard !needsRecovery else { return }
         do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(prefs).write(to: file, options: .atomic)
-        } catch { message = "保存失败：\(error.localizedDescription)" }
+            try store.save(prefs)
+            storageError = nil
+        } catch {
+            do {
+                _ = try store.load()
+                storageError = "更改尚未保存：\(error.localizedDescription)"
+            } catch {
+                needsRecovery = true
+                storageError = "配置已无法读取，已暂停编辑。恢复会替换未保存的更改，并保留原文件。"
+            }
+        }
+    }
+
+    func recover(fromBackup: Bool) {
+        guard needsRecovery else { return }
+        do {
+            let restored = try store.recover(fromBackup: fromBackup)
+            loading = true
+            prefs = restored
+            loading = false
+            needsRecovery = false
+            storageError = nil
+            message = fromBackup ? "已恢复备份" : "已恢复默认配置"
+            Task { await refresh() }
+        } catch {
+            storageError = "恢复失败，已暂停编辑：\(error.localizedDescription)"
+        }
     }
 
     func add(_ url: URL) {
+        guard !needsRecovery else { return }
         guard url.pathExtension == "app", let app = Bundle(url: url),
               let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier,
               app.executableURL != nil else { message = "请选择其他有效的 Mac 应用"; return }
@@ -92,6 +128,7 @@ final class Launcher: ObservableObject {
     }
 
     func choose() {
+        guard !needsRecovery else { return }
         NSApp.activate(ignoringOtherApps: true)
         let picker = NSOpenPanel()
         picker.directoryURL = URL(fileURLWithPath: "/Applications")
@@ -145,13 +182,14 @@ final class Launcher: ObservableObject {
         }
     }
 
-    func launch(_ entry: Entry) {
+    func launch(_ entry: Entry, onSuccess: @escaping @MainActor () -> Void) {
         guard launchingID == nil else { return }
-        if let app = entry.running {
-            app.activate(options: [])
-            message = "已切换到 \(entry.title)，新策略需退出应用后再启动"
-            return
+        message = ""
+        func activate(_ app: NSRunningApplication) {
+            if app.isActive || app.activate(options: []) { onSuccess() }
+            else { message = "无法切换到 \(entry.title)，请重试" }
         }
+        if let app = entry.running { activate(app); return }
         guard let url = entry.url else { message = "应用已移动，请重新添加"; return }
         launchingID = entry.id
         let settings = prefs.proxy
@@ -160,10 +198,11 @@ final class Launcher: ObservableObject {
             defer { launchingID = nil }
             let endpoint = entry.policy == .standard ? nil : await probe()
             guard prefs.proxy == settings, token == secret,
-                  prefs.apps.first(where: { $0.id == entry.id })?.policy == entry.policy else {
+                  prefs.apps.contains(where: { $0.id == entry.id && $0.path == entry.path && $0.policy == entry.policy }) else {
                 message = "配置已变化，请重新启动"
                 return
             }
+            if let app = entry.running { activate(app); return }
             guard let env = (endpoint ?? settings.manual).environment(for: entry.policy, reachable: endpoint != nil) else {
                 message = "代理不可用，已阻止启动 \(entry.title)"
                 return
@@ -172,7 +211,7 @@ final class Launcher: ObservableObject {
             if !env.isEmpty { config.environment = env }
             do {
                 _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
-                message = entry.title + (env.isEmpty ? " · 默认启动" : " · 已传入代理设置")
+                onSuccess()
             } catch { message = error.localizedDescription }
         }
     }

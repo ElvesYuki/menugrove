@@ -30,6 +30,23 @@ struct Icon: View {
 struct Feedback: View {
     @EnvironmentObject var model: Launcher
     var body: some View {
+        if let error = model.storageError {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    if model.needsRecovery {
+                        if model.hasBackup {
+                            Button("恢复备份") { model.recover(fromBackup: true) }
+                        }
+                        Button("使用默认配置") { model.recover(fromBackup: false) }
+                    } else {
+                        Button("重试保存") { model.save() }
+                    }
+                }.controlSize(.small)
+            }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        }
         if !model.message.isEmpty {
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: "info.circle")
@@ -46,10 +63,11 @@ private struct LaunchRow: View {
     @EnvironmentObject var model: Launcher
     @State private var hovered = false
     let app: Entry
+    let launch: (Entry) -> Void
 
     var body: some View {
         let running = app.running != nil
-        Button { model.launch(app) } label: {
+        Button { launch(app) } label: {
             HStack(spacing: 10) {
                 Icon(entry: app)
                 VStack(alignment: .leading, spacing: 3) {
@@ -76,10 +94,9 @@ private struct LaunchRow: View {
 
 struct Panel: View {
     @EnvironmentObject var model: Launcher
-    var manage: () -> Void = {}
+    let manage: () -> Void
+    let launch: (Entry) -> Void
     @State private var query = ""
-    @State private var unfolded = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func headerButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -104,58 +121,54 @@ struct Panel: View {
                 Text("MenuGrove").font(.system(size: 17, weight: .bold, design: .rounded))
                 Spacer()
                 HStack(spacing: 2) {
-                    headerButton("添加应用…", "plus") { model.choose() }
+                    headerButton("添加应用…", "plus") { model.choose() }.disabled(model.needsRecovery)
                     headerButton("管理应用与代理", "slider.horizontal.3", action: manage)
                     headerButton("退出 MenuGrove", "power") { NSApp.terminate(nil) }
                 }
             }.frame(height: 28).padding(16)
-            VStack(spacing: 0) {
-                StatusBanner(compact: true).padding(.horizontal, 12).padding(.bottom, 12)
+            StatusBanner(compact: true).padding(.horizontal, 12).padding(.bottom, 12)
 
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索应用", text: $query).textFieldStyle(.plain)
-                        .onSubmit { if let first = apps.first { model.launch(first) } }
-                    if !query.isEmpty {
-                        Button("清空搜索", systemImage: "xmark.circle.fill") { query = "" }
-                            .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-                    }
-                }.padding(11).background(Color.surface, in: Capsule())
-                    .padding(.horizontal, 14)
-
-                if apps.isEmpty {
-                    VStack(spacing: 9) {
-                        Image(systemName: query.isEmpty ? "square.grid.2x2" : "magnifyingglass")
-                            .font(.title).foregroundStyle(.secondary)
-                        Text(query.isEmpty ? "添加第一个应用" : "没有匹配的应用").font(.headline)
-                        if query.isEmpty {
-                            Button("选择应用…") { model.choose() }
-                        } else {
-                            Button("清空搜索") { query = "" }.buttonStyle(.link)
-                        }
-                    }.frame(height: 132)
-                } else {
-                    Group {
-                        if apps.count <= 7 {
-                            VStack(spacing: 0) {
-                                ForEach(apps) { LaunchRow(app: $0) }
-                            }
-                        } else {
-                            ScrollView {
-                                LazyVStack(spacing: 0) {
-                                    ForEach(apps) { LaunchRow(app: $0) }
-                                }
-                            }.frame(height: 7 * 58)
-                        }
-                    }
-                    .padding(5).background(Color.surface, in: RoundedRectangle(cornerRadius: 18)).padding(12)
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("搜索应用", text: $query).textFieldStyle(.plain)
+                    .onSubmit { if let first = apps.first { launch(first) } }
+                if !query.isEmpty {
+                    Button("清空搜索", systemImage: "xmark.circle.fill") { query = "" }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 }
-                Feedback().padding(.horizontal, 16).padding(.bottom, model.message.isEmpty ? 0 : 10)
+            }.padding(11).background(Color.surface, in: Capsule())
+                .padding(.horizontal, 14)
+
+            if model.needsRecovery {
+                Color.clear.frame(height: 12)
+            } else if apps.isEmpty {
+                VStack(spacing: 9) {
+                    Image(systemName: query.isEmpty ? "square.grid.2x2" : "magnifyingglass")
+                        .font(.title).foregroundStyle(.secondary)
+                    Text(query.isEmpty ? "添加第一个应用" : "没有匹配的应用").font(.headline)
+                    if query.isEmpty {
+                        Button("选择应用…") { model.choose() }
+                    } else {
+                        Button("清空搜索") { query = "" }.buttonStyle(.link)
+                    }
+                }.frame(height: 132)
+            } else {
+                Group {
+                    if apps.count <= 7 {
+                        VStack(spacing: 0) {
+                            ForEach(apps) { LaunchRow(app: $0, launch: launch) }
+                        }
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                ForEach(apps) { LaunchRow(app: $0, launch: launch) }
+                            }
+                        }.frame(height: 7 * 58)
+                    }
+                }
+                .padding(5).background(Color.surface, in: RoundedRectangle(cornerRadius: 18)).padding(12)
             }
-            .offset(y: unfolded || reduceMotion ? 0 : -64)
-            .animation(.spring(duration: 0.42, bounce: 0.24), value: unfolded)
-            .clipped()
-            .onAppear { unfolded = true }
+            Feedback().padding(.horizontal, 16).padding(.bottom, model.message.isEmpty && model.storageError == nil ? 0 : 10)
         }.frame(width: 404).background(Color.black).tint(Color.grove).task { await model.monitor() }
     }
 }

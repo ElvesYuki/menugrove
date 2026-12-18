@@ -21,7 +21,7 @@ struct Manager: View {
                 ZStack(alignment: .top) {
                     applications.opacity(proxyTab ? 0 : 1).disabled(proxyTab).allowsHitTesting(!proxyTab).accessibilityHidden(proxyTab)
                     ProxyEditor().opacity(proxyTab ? 1 : 0).disabled(!proxyTab).allowsHitTesting(proxyTab).accessibilityHidden(!proxyTab)
-                }
+                }.disabled(model.needsRecovery).id(model.needsRecovery)
                 Feedback()
             }.padding(22).background(Color.paper, in: RoundedRectangle(cornerRadius: 26)).padding([.trailing, .bottom], 10)
         }.frame(width: 746).background(Color.surface).tint(Color.grove).task { await model.monitor() }
