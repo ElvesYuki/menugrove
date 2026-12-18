@@ -1,0 +1,25 @@
+{
+  "version": "0.3.0",
+  "mode": "solo",
+  "tracker": "git",
+  "units": {
+    "docs/templates/task.md": {
+      "path": "docs/templates/task.md",
+      "kind": "file",
+      "version": "0.3.0",
+      "sha256": "05ff97ff6056699e02d317639577d5f114c93195a0ea97186f1665af76b72061"
+    },
+    "docs/governance/collaboration.md": {
+      "path": "docs/governance/collaboration.md",
+      "kind": "file",
+      "version": "0.3.0",
+      "sha256": "90314c25015404ba635576f2ec8b6e4a74d8fc9e9c0d85fcb64581bac541c4e7"
+    },
+    "AGENTS.md": {
+      "path": "AGENTS.md",
+      "kind": "fragment",
+      "version": "0.3.0",
+      "sha256": "18b808210f453d3e678628f21678d8ccd71c27bf65ddcbc5f89906b477b36dff"
+    }
+  }
+}
