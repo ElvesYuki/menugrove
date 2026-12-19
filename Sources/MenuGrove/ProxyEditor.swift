@@ -20,6 +20,7 @@ struct ProxyEditor: View {
     @State private var port = ""
     @State private var apiPort = ""
     @State private var secret = ""
+    @State private var importID = UUID()
     @State private var importError = ""
 
     private var valid: Bool {
@@ -77,12 +78,17 @@ struct ProxyEditor: View {
                 .font(.callout).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             HStack {
+                Button("联网诊断") { model.diagnose() }
+                    .disabled(model.reachable != true || model.diagnosing || draft != model.prefs.proxy || secret != model.token)
+                    .help("仅通过当前代理向 chatgpt.com 发送一次无登录信息的 HTTPS HEAD 请求")
+                Text(draft != model.prefs.proxy || secret != model.token ? "请先保存设置" :
+                     model.diagnostic.isEmpty ? "仅点击时连接 chatgpt.com" : model.diagnostic)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
                 Button("保存并检测") {
                     model.message = ""
-                    model.token = draft.source == .controller ? secret : ""
+                    model.apply(draft, secret: secret)
                     secret = model.token
-                    model.prefs.proxy = draft
                     Task { await model.refresh() }
                 }.buttonStyle(GroveAction(primary: true)).disabled(!valid)
             }
@@ -139,13 +145,14 @@ struct ProxyEditor: View {
         panel.allowedContentTypes = [.yaml, .json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         draft.imported = nil
-        importError = "无法读取有效的顶层监听端口，请检查文件格式和大小（最多 8 MB）。"
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
-        defer { try? handle.close() }
-        let limit = 8 * 1024 * 1024
-        guard let data = try? handle.read(upToCount: limit + 1), data.count <= limit,
-              let endpoint = ListenerConfig.importedEndpoint(data) else { return }
-        draft.imported = endpoint
-        importError = ""
+        let id = UUID()
+        importID = id
+        importError = "正在读取…"
+        Task {
+            let endpoint = await ListenerFiles.shared.read(url)
+            guard importID == id else { return }
+            draft.imported = endpoint
+            importError = endpoint == nil ? "无法读取有效的顶层监听端口，请检查格式和大小（最多 8 MB）。" : ""
+        }
     }
 }

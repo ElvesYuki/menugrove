@@ -24,6 +24,7 @@ enum ProxyService {
         }
         let config = URLSessionConfiguration.ephemeral
         config.connectionProxyDictionary = [:]
+        config.urlCredentialStorage = nil
         config.timeoutIntervalForResource = 3
         config.httpShouldSetCookies = false
         let session = URLSession(configuration: config, delegate: LocalOnly(), delegateQueue: nil)
@@ -43,30 +44,23 @@ enum ProxyService {
 
 extension ProxyService {
     static func clients(running: Set<String>, directory: URL = .applicationSupportDirectory) async -> [(String, Endpoint)] {
-        ProxyDiscovery.candidates(running: running) { path in
-            let url = directory.appending(path: path)
-            guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
-                  info.isRegularFile == true, info.isSymbolicLink == false,
-                  let size = info.fileSize, size <= 8 * 1024 * 1024,
-                  let file = try? FileHandle(forReadingFrom: url) else { return nil }
-            defer { try? file.close() }
-            return try? file.read(upToCount: size)
-        }
+        await ListenerFiles.shared.clients(running: running, directory: directory)
     }
 
     // Try only fixed loopback ports. A TCP accept alone is never a match.
     static func commonProxy() async -> Endpoint? {
-        await withTaskGroup(of: Endpoint?.self) { group in
+        guard !Task.isCancelled else { return nil }
+        return await withTaskGroup(of: Endpoint?.self) { group in
             for port in ProxyDiscovery.ports {
                 group.addTask {
+                    guard !Task.isCancelled else { return nil }
                     var endpoint = Endpoint()
                     endpoint.port = port
-                    guard let socks = await handshake(port, socks: true) else { return nil }
-                    if socks {
-                        endpoint.kind = .socks5
-                        return endpoint
-                    }
-                    guard await handshake(port, socks: false) == true else { return nil }
+                    endpoint.kind = .socks5
+                    guard await checkPort(endpoint) else { return nil }
+                    if await confirmed(endpoint) { return endpoint }
+                    endpoint.kind = .http
+                    guard !Task.isCancelled, await confirmed(endpoint) else { return nil }
                     return endpoint
                 }
             }
@@ -78,51 +72,27 @@ extension ProxyService {
         }
     }
 
-    // nil indicates a closed port, so there is no need for a second attempt.
-    private static func handshake(_ port: Int, socks: Bool) async -> Bool? {
-        guard let number = NWEndpoint.Port(rawValue: UInt16(port)) else { return false }
-        let address = "127.0.0.1:\(port)"
-        // A SOCKS greeting has no target. CONNECT names only this same loopback
-        // listener; close the tunnel immediately without sending any payload.
-        let request = socks ? Data([5, 1, 0])
-            : Data("CONNECT \(address) HTTP/1.1\r\nHost: \(address)\r\n\r\n".utf8)
-        return await withCheckedContinuation { continuation in
-            let connection = NWConnection(host: .ipv4(.loopback), port: number, using: .tcp)
-            let queue = DispatchQueue(label: "MenuGrove.loopback")
-            let gate = CompletionGate()
-            @Sendable func finish(_ success: Bool?) {
-                guard gate.claim() else { return }
-                connection.cancel()
-                continuation.resume(returning: success)
-            }
-            @Sendable func receive(_ buffer: Data) {
-                connection.receive(minimumIncompleteLength: 1, maximumLength: 2048 - buffer.count) { data, _, done, error in
-                    guard let data, !data.isEmpty else { finish(false); return }
-                    let reply = buffer + data
-                    if socks && reply.count >= 2 {
-                        finish(reply == Data([5, 0]))
-                    } else if reply.range(of: Data("\r\n\r\n".utf8)) != nil {
-                        finish(ProxyDiscovery.acceptsTunnel(reply))
-                    } else if done || error != nil || reply.count >= 2048 {
-                        finish(false)
-                    } else {
-                        receive(reply)
-                    }
-                }
-            }
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    connection.send(content: request, completion: .contentProcessed { error in
-                        if error != nil { finish(false) } else { receive(Data()) }
-                    })
-                case .waiting: finish(nil)
-                case .failed: finish(false)
-                default: break
-                }
-            }
-            queue.asyncAfter(deadline: .now() + 0.35) { finish(false) }
-            connection.start(queue: queue)
-        }
+    // Explicit user action only. No account cookies, API credentials, redirects
+    // or direct fallback. Even a 401/403 proves HTTPS reachability, not access.
+    static func diagnose(_ endpoint: Endpoint) async throws -> Int {
+        guard endpoint.valid, let port = NWEndpoint.Port(rawValue: UInt16(endpoint.port)),
+              let url = URL(string: "https://chatgpt.com/") else { throw URLError(.badURL) }
+        let server = NWEndpoint.hostPort(host: NWEndpoint.Host(endpoint.host), port: port)
+        var proxy = endpoint.kind == .http ? ProxyConfiguration(httpCONNECTProxy: server)
+                                            : ProxyConfiguration(socksv5Proxy: server)
+        proxy.allowFailover = false
+        let config = URLSessionConfiguration.ephemeral
+        config.proxyConfigurations = [proxy]
+        config.urlCredentialStorage = nil
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForResource = 8
+        let session = URLSession(configuration: config, delegate: LocalOnly(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return http.statusCode
     }
 }

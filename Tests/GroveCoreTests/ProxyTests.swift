@@ -74,3 +74,17 @@ final class ProxyTests: XCTestCase {
         }
     }
 }
+
+extension ProxyTests {
+    func testConsistentFileValidation() {
+        for bad in ["port: '7890", "port: 7890#bad", "mixed-port: 70000\nport: 8888",
+                    #"{"port":8888,"mixed-port":70000}"#, #"{"port":1234,"port":8888}"#,
+                    #"{"port":1234,"p\u006frt":8888}"#, "port: 8888\nport: 1234"] {
+            XCTAssertNil(ListenerConfig.importedEndpoint(Data(bad.utf8)), bad)
+        }
+        for valid in ["mixed-port: '8888' # valid\nport: 0",
+                      #"{"proxies":[{"port":100},{"port":101}],"port":0,"mixed-port":8888}"#] {
+            XCTAssertEqual(ListenerConfig.importedEndpoint(Data(valid.utf8))?.port, 8888)
+        }
+    }
+}

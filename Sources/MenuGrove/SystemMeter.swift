@@ -28,7 +28,7 @@ private struct Snapshot {
         }
         let used = Int64(vm.internal_page_count) - Int64(vm.purgeable_count)
             + Int64(vm.wire_count) + Int64(vm.compressor_page_count)
-        let fraction = Double(used) * Double(vm_kernel_page_size) / Double(ProcessInfo.processInfo.physicalMemory)
+        let fraction = Double(used) * Double(getpagesize()) / Double(ProcessInfo.processInfo.physicalMemory)
         memory = result == KERN_SUCCESS ? min(100, max(0, Int((fraction * 100).rounded()))) : nil
         interfaces = Self.traffic()
     }
@@ -52,7 +52,7 @@ private struct Snapshot {
                 let msg = bytes.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
                 var buffer = [CChar](repeating: 0, count: Int(IFNAMSIZ))
                 guard if_indextoname(UInt32(msg.ifm_index), &buffer) != nil else { continue }
-                let name = String(cString: buffer)
+                let name = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
                 guard name.hasPrefix("en") || name.hasPrefix("pdp_ip") else { continue }
                 links[name] = Traffic(msg.ifm_data.ifi_ibytes, msg.ifm_data.ifi_obytes)
             }
@@ -61,24 +61,13 @@ private struct Snapshot {
     }
 }
 
-@MainActor
-final class SystemMeter: ObservableObject {
-    @Published private(set) var image: NSImage
-    private var last = Snapshot()
-    private var timer: Timer?
+private actor MeterSampler {
+    private var previous: Snapshot?
 
-    init() {
-        image = Self.draw(cpu: nil, memory: last.memory, traffic: Traffic())
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.sample() }
-        }
-        timer.tolerance = 0.15
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-    }
-
-    private func sample() {
+    func sample() -> (Int?, Int?, Traffic) {
         let now = Snapshot()
+        defer { previous = now }
+        guard let last = previous else { return (nil, now.memory, Traffic()) }
         var load: Int?
         if let a = last.cpu, let b = now.cpu {
             let busy = Double(b.busy &- a.busy)
@@ -86,21 +75,39 @@ final class SystemMeter: ObservableObject {
             if total > 0 { load = Int((busy * 100 / total).rounded()) }
         }
         let rate = Traffic.rate(from: last.interfaces, to: now.interfaces, seconds: now.time - last.time)
-        last = now
-        image = Self.draw(cpu: load, memory: now.memory, traffic: rate)
+        return (load, now.memory, rate)
     }
+}
+
+@MainActor
+final class SystemMeter: ObservableObject {
+    @Published private(set) var image: NSImage
+    private var sampling: Task<Void, Never>?
+
+    init() {
+        image = Self.draw(cpu: nil, memory: nil, traffic: Traffic())
+        sampling = Task { [weak self] in
+            let sampler = MeterSampler()
+            while !Task.isCancelled {
+                let (cpu, memory, traffic) = await sampler.sample()
+                self?.image = Self.draw(cpu: cpu, memory: memory, traffic: traffic)
+                try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(100))
+            }
+        }
+    }
+
+    deinit { sampling?.cancel() }
 
     static func draw(cpu: Int?, memory: Int?, traffic: Traffic) -> NSImage {
         let size = NSSize(width: 119, height: 22)
         let leadingInset: CGFloat = 5
         let percent: (Int?) -> String = { $0.map { "\($0)%" } ?? "—" }
         let result = NSImage(size: size, flipped: true) { _ in
-            func write(_ text: String, x: CGFloat, y: CGFloat, label: Bool = false, right: Bool = false, kern: CGFloat = 0) {
+            func write(_ text: String, x: CGFloat, y: CGFloat, label: Bool = false, right: Bool = false) {
                 let attributes: [NSAttributedString.Key: Any] = [
                     .font: label ? NSFont.systemFont(ofSize: 9, weight: .bold)
                                  : NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
-                    .foregroundColor: NSColor.black.withAlphaComponent(label ? 0.85 : 1),
-                    .kern: kern
+                    .foregroundColor: NSColor.black.withAlphaComponent(label ? 0.85 : 1)
                 ]
                 let value = text as NSString
                 let origin = right ? x - value.size(withAttributes: attributes).width : x
@@ -113,8 +120,7 @@ final class SystemMeter: ObservableObject {
                 let speed = Traffic.format(index == 0 ? traffic.received : traffic.sent)
                 // Keep both columns stationary as the number of digits changes.
                 write(index == 0 ? "↓" : "↑", x: 63, y: y - 0.5)
-                // Rounding can produce "1000M/s". Tighten only these long values.
-                write(speed, x: 74, y: y - 0.5, kern: speed.count > 6 ? -0.8 : 0)
+                write(speed, x: 74, y: y - 0.5)
             }
             return true
         }

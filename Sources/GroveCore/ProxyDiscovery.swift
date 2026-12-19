@@ -1,7 +1,7 @@
 import Foundation
 
 package enum ProxyDiscovery {
-    package struct Client {
+    package struct Client: Sendable {
         package let name: String
         package let bundleID: String
         package let relativePath: String
@@ -17,10 +17,9 @@ package enum ProxyDiscovery {
     // Stable preference order, independent of which network callback finishes first.
     package static let ports = [7890, 7897, 7891, 7892, 1080, 1086, 1087, 2080, 10808, 10809, 6152, 6153, 8080, 8888]
 
-    package static func candidates(running: Set<String>, read: (String) -> Data?) -> [(String, Endpoint)] {
+    package static func candidates(running: Set<String>, read: (String) -> Endpoint?) -> [(String, Endpoint)] {
         clients.compactMap { client in
-            guard running.contains(client.bundleID), let data = read(client.relativePath),
-                  let endpoint = ListenerConfig.importedEndpoint(data) else { return nil }
+            guard running.contains(client.bundleID), let endpoint = read(client.relativePath) else { return nil }
             return (client.name, endpoint)
         }
     }
@@ -38,7 +37,7 @@ package enum ProxyDiscovery {
             }
             return (settings.resolve(system: first, api: nil), name)
         }
-        // Only a customized fallback is trusted without a protocol handshake.
+        // The factory default is covered by the common-port checks.
         let fallback = settings.manual
         if (fallback.address != Endpoint().address || fallback.kind != .http),
            await reachable(fallback) {
@@ -50,12 +49,16 @@ package enum ProxyDiscovery {
         return (nil, "未发现代理，请检查客户端或手动配置")
     }
 
-    package static func acceptsTunnel(_ reply: Data) -> Bool {
-        guard let end = reply.range(of: Data("\r\n\r\n".utf8)),
+    // A successful status is necessary but not sufficient. The caller also checks
+    // that the random greeting from its own loopback listener crossed the tunnel.
+    package static func acceptsTunnel(_ reply: Data, greeting: Data) -> Bool {
+        guard !greeting.isEmpty, let end = reply.range(of: Data("\r\n\r\n".utf8)),
+              reply[end.upperBound...] == greeting,
               let header = String(data: reply[..<end.lowerBound], encoding: .ascii) else { return false }
         let lines = header.lowercased().components(separatedBy: "\r\n")
-        guard let first = lines.first, ["http/1.1 200 connection established",
-                                        "http/1.0 200 connection established"].contains(first) else { return false }
+        let fields = lines[0].split(separator: " ", maxSplits: 2)
+        guard fields.count >= 2, ["http/1.1", "http/1.0"].contains(fields[0]),
+              fields[1].count == 3, let code = Int(fields[1]), (200...299).contains(code) else { return false }
         return !lines.dropFirst().contains { $0.hasPrefix("content-length:") || $0.hasPrefix("transfer-encoding:") }
     }
 }

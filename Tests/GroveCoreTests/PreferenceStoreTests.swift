@@ -81,3 +81,33 @@ final class PreferenceStoreTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), old)
     }
 }
+
+extension PreferenceStoreTests {
+    func testNoOpSaveKeepsPreviousVersion() throws {
+        var prefs = Preferences()
+        prefs.proxy.manual.port = 12001
+        try store.save(prefs)
+        prefs.proxy.manual.port = 12002
+        try store.save(prefs)
+        try store.save(prefs)
+        try Data().write(to: file)
+        XCTAssertEqual(try store.recover(fromBackup: true).proxy.manual.port, 12001)
+    }
+
+    func testDefaultRecoveryRepairsMissingBackup() throws {
+        try Data().write(to: file)
+        _ = try store.recover(fromBackup: false)
+        XCTAssertTrue(store.hasBackup)
+        XCTAssertEqual(try store.load(), Preferences())
+    }
+
+    func testInvalidActivePortDoesNotRotateBackup() throws {
+        try store.save(Preferences())
+        var invalid = Preferences()
+        invalid.proxy.manual.port = -1
+        XCTAssertThrowsError(try store.save(invalid))
+        try JSONEncoder().encode(invalid).write(to: file)
+        XCTAssertThrowsError(try store.load())
+        XCTAssertEqual(try store.recover(fromBackup: true), Preferences())
+    }
+}

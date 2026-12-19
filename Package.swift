@@ -8,6 +8,7 @@ let package = Package(
     targets: [
         .target(name: "GroveCore"),
         .executableTarget(name: "MenuGrove", dependencies: ["GroveCore"]),
-        .testTarget(name: "GroveCoreTests", dependencies: ["GroveCore"])
+        .testTarget(name: "GroveCoreTests", dependencies: ["GroveCore"]),
+        .testTarget(name: "MenuGroveTests", dependencies: ["MenuGrove", "GroveCore"])
     ]
 )

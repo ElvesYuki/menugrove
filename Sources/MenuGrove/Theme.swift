@@ -83,17 +83,26 @@ private struct Ridge: View {
 struct StatusBanner: View {
     @EnvironmentObject var model: Launcher
     var compact = false
+    private var status: String {
+        if model.needsRecovery { return "等待恢复" }
+        if model.reachable == nil { return "正在检测" }
+        if model.reachable != true { return "代理不可用" }
+        return model.confirmed ? "协议已确认" : "端口可达"
+    }
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
                     Circle().fill(model.reachable == nil ? Color.secondary : model.reachable == true ? .grove : .orange)
                         .frame(width: 9, height: 9).padding(4).background(Color.grove.opacity(0.1), in: Circle())
-                    Text(model.reachable == nil ? "正在检测" : model.reachable == true ? "端口可达" : "代理不可用")
+                    Text(status)
                         .font(.system(size: compact ? 17 : 21, weight: .bold))
-                    if !compact && model.resolved != nil {
-                        Text(model.detail).font(.callout).lineLimit(1).help(model.detail)
+                    if model.resolved != nil {
+                        Text(model.detail).font(compact ? .caption : .callout).lineLimit(1).help(model.detail)
                     }
+                }
+                if !compact && model.reachable == true && !model.confirmed {
+                    Text("仅 TCP 可达，代理协议未确认").font(.caption)
                 }
                 Text(model.resolved.map { $0.kind.rawValue + "  " + $0.address } ?? model.detail)
                     .font(.system(size: compact ? 12 : 13, weight: .medium, design: .monospaced))

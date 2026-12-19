@@ -131,12 +131,12 @@ struct Panel: View {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("搜索应用", text: $query).textFieldStyle(.plain)
-                    .onSubmit { if let first = apps.first { launch(first) } }
+                    .onSubmit { if !model.needsRecovery, let first = apps.first { launch(first) } }
                 if !query.isEmpty {
                     Button("清空搜索", systemImage: "xmark.circle.fill") { query = "" }
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 }
-            }.padding(11).background(Color.surface, in: Capsule())
+            }.disabled(model.needsRecovery).padding(11).background(Color.surface, in: Capsule())
                 .padding(.horizontal, 14)
 
             if model.needsRecovery {

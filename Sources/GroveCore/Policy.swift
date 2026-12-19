@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-public enum Policy: String, Codable, CaseIterable {
+public enum Policy: String, Codable, CaseIterable, Sendable {
     case automatic, required, standard
     public var label: String {
         switch self {
@@ -12,7 +12,7 @@ public enum Policy: String, Codable, CaseIterable {
     }
 }
 
-public struct Endpoint: Codable, Equatable {
+public struct Endpoint: Codable, Equatable, Sendable {
     public var host = "127.0.0.1"
     public var kind = ProxyKind.http
     public var port = 7890
@@ -46,7 +46,7 @@ public struct Endpoint: Codable, Equatable {
     }
 }
 
-public struct Entry: Identifiable, Codable {
+public struct Entry: Identifiable, Codable, Equatable, Sendable {
     public var id: String
     public var path: String
     public var policy: Policy
@@ -57,7 +57,7 @@ public struct Entry: Identifiable, Codable {
     }
 }
 
-public struct Preferences: Codable {
+public struct Preferences: Codable, Equatable, Sendable {
     public var proxy = ProxySettings()
     private enum CodingKeys: String, CodingKey { case proxy, endpoint, apps }
     public init(from decoder: Decoder) throws {

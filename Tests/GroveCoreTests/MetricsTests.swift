@@ -16,3 +16,11 @@ final class MetricsTests: XCTestCase {
         XCTAssertEqual(Traffic.format(12_000_000), "12M/s")
     }
 }
+
+extension MetricsTests {
+    func testRoundingAndRateOverflow() {
+        XCTAssertEqual(Traffic.format(999_999_999), "1.0G/s")
+        XCTAssertEqual(Traffic.format(999_499), "999K/s")
+        XCTAssertEqual(Traffic.rate(from: ["en0": Traffic()], to: ["en0": Traffic(.max, 0)], seconds: 0.5).received, .max)
+    }
+}

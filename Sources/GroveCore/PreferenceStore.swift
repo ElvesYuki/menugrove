@@ -12,7 +12,16 @@ public struct PreferenceStore {
 
     private func decode(_ data: Data) throws -> Preferences {
         let value = try JSONDecoder().decode(Preferences.self, from: data)
-        guard Set(value.apps.map(\.id)).count == value.apps.count else {
+        let proxy = value.proxy
+        let valid: Bool
+        switch proxy.source {
+        case .manual, .automatic: valid = proxy.manual.valid
+        case .controller: valid = (1...65535).contains(proxy.controllerPort)
+        case .file: valid = proxy.imported?.valid == true
+        case .system: valid = true
+        }
+        guard valid, proxy.bypass != .custom || !proxy.manual.bypass.utf8.contains(0),
+              Set(value.apps.map(\.id)).count == value.apps.count else {
             throw CocoaError(.fileReadCorruptFile)
         }
         return value
@@ -45,7 +54,10 @@ public struct PreferenceStore {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // Never rotate an unreadable primary into a good backup.
         if let previous = try readPrimary() {
-            _ = try decode(previous)
+            if try decode(previous) == prefs {
+                try ensureBackup()
+                return
+            }
             try previous.write(to: backup, options: .atomic)
             try data.write(to: file, options: .atomic)
         } else {
@@ -61,6 +73,8 @@ public struct PreferenceStore {
             let archive = directory.appendingPathComponent("preferences.original-\(UUID().uuidString).json")
             try FileManager.default.copyItem(at: file, to: archive)
         }
+        // If restoring redundancy fails, keep the original primary untouched.
+        if !fromBackup && !hasBackup { try data.write(to: backup, options: .atomic) }
         try data.write(to: file, options: .atomic)
         return prefs
     }

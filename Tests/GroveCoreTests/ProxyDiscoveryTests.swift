@@ -6,7 +6,7 @@ final class ProxyDiscoveryTests: XCTestCase {
         let active = Set(["party.mihomo.app", "unknown"])
         let results = ProxyDiscovery.candidates(running: active) { path in
             XCTAssertEqual(path, "mihomo-party/work/config.yaml")
-            return Data("mixed-port: 17891\nsocks-port: 1080".utf8)
+            return ListenerConfig.importedEndpoint(Data("mixed-port: 17891\nsocks-port: 1080".utf8))
         }
         XCTAssertEqual(results.map { $0.0 }, ["Clash Party"])
         XCTAssertEqual(results.first?.1.address, "127.0.0.1:17891")
@@ -17,8 +17,8 @@ final class ProxyDiscoveryTests: XCTestCase {
         let active = Set(ProxyDiscovery.clients.map(\.bundleID))
         let matches = ProxyDiscovery.candidates(running: active) { path in
             if path.hasPrefix("com.follow.clash/") { return nil }
-            if path.hasSuffix("/clash-verge.yaml") { return Data("socks-port: 19999".utf8) }
-            return Data("mixed-port: 65536".utf8)
+            if path.hasSuffix("/clash-verge.yaml") { return ListenerConfig.importedEndpoint(Data("socks-port: 19999".utf8)) }
+            return ListenerConfig.importedEndpoint(Data("mixed-port: 65536".utf8))
         }
         XCTAssertEqual(matches.map { $0.0 }, ["Clash Verge Rev"])
         XCTAssertEqual(matches.first?.1.kind, .socks5)
@@ -26,14 +26,17 @@ final class ProxyDiscoveryTests: XCTestCase {
     }
 
     func testTunnelReplies() {
-        for line in ["HTTP/1.1 200 Connection established", "HTTP/1.0 200 Connection Established"] {
-            XCTAssertTrue(ProxyDiscovery.acceptsTunnel(Data((line + "\r\n\r\n").utf8)))
+        let marker = Data("fixture".utf8)
+        for line in ["HTTP/1.1 200 Connection established", "HTTP/1.0 200 OK", "HTTP/1.1 204"] {
+            let header = Data((line + "\r\n\r\n").utf8)
+            XCTAssertTrue(ProxyDiscovery.acceptsTunnel(header + marker, greeting: marker))
+            XCTAssertFalse(ProxyDiscovery.acceptsTunnel(header, greeting: marker))
+            XCTAssertFalse(ProxyDiscovery.acceptsTunnel(header + Data("other".utf8), greeting: marker))
         }
-        for line in ["HTTP/1.1 200 OK", "HTTP/1.1 407 Proxy Authentication Required",
-                     "HTTP/1.1 200 Connection established\r\nContent-Length: 50", ""] {
-            XCTAssertFalse(ProxyDiscovery.acceptsTunnel(Data((line + "\r\n\r\n").utf8)))
+        for line in ["HTTP/1.1 407 Proxy Authentication Required", "HTTP/1.1 200 OK\r\nContent-Length: 50", ""] {
+            let reply = Data((line + "\r\n\r\n").utf8) + marker
+            XCTAssertFalse(ProxyDiscovery.acceptsTunnel(reply, greeting: marker))
         }
-        XCTAssertFalse(ProxyDiscovery.acceptsTunnel(Data("HTTP/1.1 200 Connection established".utf8)))
     }
 }
 

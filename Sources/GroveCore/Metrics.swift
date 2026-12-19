@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Traffic: Equatable {
+public struct Traffic: Equatable, Sendable {
     public var received: UInt64
     public var sent: UInt64
 
@@ -17,14 +17,18 @@ public struct Traffic: Equatable {
             if counter.received >= prior.received { down += Double(counter.received - prior.received) }
             if counter.sent >= prior.sent { up += Double(counter.sent - prior.sent) }
         }
-        return Traffic(UInt64(down / seconds), UInt64(up / seconds))
+        func perSecond(_ bytes: Double) -> UInt64 {
+            let rate = bytes / seconds
+            return rate >= Double(UInt64.max) ? .max : UInt64(rate)
+        }
+        return Traffic(perSecond(down), perSecond(up))
     }
 
     public static func format(_ bytes: UInt64) -> String {
         var value = Double(bytes)
         var unit = 0
         let units = ["B", "K", "M", "G", "T", "P", "E"]
-        while value >= 1000 && unit < units.count - 1 {
+        while value >= 999.5 && unit < units.count - 1 {
             value /= 1000
             unit += 1
         }

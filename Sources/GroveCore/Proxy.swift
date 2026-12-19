@@ -1,7 +1,7 @@
 import Foundation
 
-public enum ProxyKind: String, Codable, CaseIterable { case http = "HTTP", socks5 = "SOCKS5" }
-public enum ProxySource: String, Codable, CaseIterable {
+public enum ProxyKind: String, Codable, CaseIterable, Sendable { case http = "HTTP", socks5 = "SOCKS5" }
+public enum ProxySource: String, Codable, CaseIterable, Sendable {
     case automatic, system, file, manual, controller
     public var label: String {
         switch self {
@@ -13,7 +13,7 @@ public enum ProxySource: String, Codable, CaseIterable {
         }
     }
 }
-public enum Bypass: String, Codable, CaseIterable {
+public enum Bypass: String, Codable, CaseIterable, Sendable {
     case service, local, lan, custom
     public var label: String {
         switch self {
@@ -25,7 +25,7 @@ public enum Bypass: String, Codable, CaseIterable {
     }
 }
 
-public struct ProxySettings: Codable, Equatable {
+public struct ProxySettings: Codable, Equatable, Sendable {
     public var source = ProxySource.automatic
     public var manual = Endpoint()
     public var imported: Endpoint?
@@ -67,7 +67,7 @@ public struct ProxySettings: Codable, Equatable {
     }
 }
 
-public struct ListenerConfig: Decodable {
+public struct ListenerConfig: Decodable, Sendable {
     public let mode: String?
     private let mixed, http, socks: Int?
     enum CodingKeys: String, CodingKey {
@@ -84,21 +84,67 @@ public struct ListenerConfig: Decodable {
         return nil
     }
 
-    // Read only top-level scalar listener ports. Never interpret tags, subscriptions or node lists.
+    private static let keys: Set<String> = ["mixed-port", "port", "socks-port"]
+
+    // JSONDecoder accepts repeated keys. Check just the top-level listener keys,
+    // skipping escaped strings and nested arrays/objects without decoding nodes.
+    private static func uniqueKeys(_ data: Data) -> Bool {
+        var depth = 0, seen = Set<String>()
+        var start: Int?
+        var escaped = false
+        var expectingKey = false
+        for i in data.indices {
+            let b = data[i]
+            if let offset = start {
+                if escaped { escaped = false }
+                else if b == 92 { escaped = true }
+                else if b == 34 {
+                    if depth == 1 && expectingKey {
+                        guard let key = try? JSONDecoder().decode(String.self, from: data[offset...i]) else { return false }
+                        if keys.contains(key), !seen.insert(key).inserted { return false }
+                        expectingKey = false
+                    }
+                    start = nil
+                }
+            } else {
+                switch b {
+                case 34: start = i
+                case 123, 91: depth += 1; if depth == 1 { expectingKey = true }
+                case 125, 93: depth -= 1
+                case 44 where depth == 1: expectingKey = true
+                default: break
+                }
+            }
+        }
+        return true
+    }
+
     public static func importedEndpoint(_ data: Data) -> Endpoint? {
-        if let config = try? JSONDecoder().decode(Self.self, from: data) { return config.endpoint }
         guard let text = String(data: data, encoding: .utf8) else { return nil }
+        let document = text.drop(while: { $0 == "\u{feff}" || $0.isNewline })
+        if document.first(where: { !$0.isWhitespace }) == "{" {
+            guard let config = try? JSONDecoder().decode(Self.self, from: data),
+                  [config.mixed, config.http, config.socks].compactMap({ $0 }).allSatisfy({ (0...65535).contains($0) }),
+                  uniqueKeys(data) else { return nil }
+            return config.endpoint
+        }
+        func unquote(_ raw: Substring) -> String? {
+            let s = raw.trimmingCharacters(in: .whitespaces)
+            guard let first = s.first, first == "'" || first == "\"" else { return s }
+            guard s.count >= 2, s.last == first else { return nil }
+            return String(s.dropFirst().dropLast())
+        }
         var ports = [String: Int]()
-        for line in text.trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}")).split(whereSeparator: \.isNewline) {
+        for line in document.split(whereSeparator: \.isNewline) {
             guard line.first?.isWhitespace == false else { continue }
             if line.hasPrefix("---") && !ports.isEmpty { return nil }
-            let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            guard parts.count == 2 else { continue }
-            let trim = CharacterSet(charactersIn: " \t'\"")
-            let key = parts[0].trimmingCharacters(in: trim)
-            guard ["mixed-port", "port", "socks-port"].contains(key) else { continue }
-            let value = parts[1].prefix { $0 != "#" }.trimmingCharacters(in: trim)
-            guard ports[key] == nil, let port = Int(value), (0...65535).contains(port) else { return nil }
+            guard let colon = line.firstIndex(of: ":"),
+                  let key = unquote(line[..<colon]), keys.contains(key) else { continue }
+            let raw = line[line.index(after: colon)...]
+            let field = raw.prefix { $0 != "#" }
+            if field.count < raw.count && field.last?.isWhitespace != true { return nil }
+            guard ports[key] == nil, let value = unquote(field),
+                  let port = Int(value), (0...65535).contains(port) else { return nil }
             ports[key] = port
         }
         return Self(mode: nil, mixed: ports["mixed-port"], http: ports["port"], socks: ports["socks-port"]).endpoint
