@@ -15,7 +15,7 @@ extension Entry {
     }
 }
 
-private final class CompletionGate: @unchecked Sendable {
+final class CompletionGate: @unchecked Sendable {
     private let lock = NSLock()
     private var finished = false
     func claim() -> Bool {
@@ -158,14 +158,24 @@ final class Launcher: ObservableObject {
             } catch { description = "无法读取 API，请检查端口和密钥" }
         }
         let system = settings.source == .system || settings.source == .automatic ? ProxyService.system() : nil
-        if settings.source == .automatic { description = system == nil ? "备用地址" : "系统代理" }
-        let endpoint = settings.resolve(system: system, api: api?.endpoint)
-        if endpoint == nil {
-            if settings.source == .system { description = "未发现已启用的静态系统代理" }
-            if api != nil { description = "API 未返回可用的代理端口" }
+        let endpoint: Endpoint?
+        let ok: Bool
+        if settings.source == .automatic, system == nil {
+            let result = await discover(settings)
+            endpoint = result.endpoint
+            description = result.source
+            ok = endpoint != nil
+        } else {
+            if settings.source == .automatic { description = "系统代理" }
+            endpoint = settings.resolve(system: system, api: api?.endpoint)
+            if let endpoint {
+                ok = await checkPort(endpoint)
+            } else {
+                ok = false
+                if settings.source == .system { description = "未发现已启用的静态系统代理" }
+                if api != nil { description = "API 未返回可用的代理端口" }
+            }
         }
-        var ok = false
-        if let endpoint { ok = await checkPort(endpoint) }
         guard prefs.proxy == settings, token == secret else { return nil }
         if id == probeID {
             resolved = endpoint
@@ -173,6 +183,13 @@ final class Launcher: ObservableObject {
             reachable = ok
         }
         return ok ? endpoint : nil
+    }
+
+    private func discover(_ settings: ProxySettings) async -> (endpoint: Endpoint?, source: String) {
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let clients = await ProxyService.clients(running: running)
+        return await ProxyDiscovery.select(settings: settings, clients: clients,
+                                           reachable: checkPort, scan: ProxyService.commonProxy)
     }
 
     func monitor() async {

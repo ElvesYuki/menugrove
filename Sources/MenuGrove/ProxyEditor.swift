@@ -73,7 +73,7 @@ struct ProxyEditor: View {
                 if !old.isEmpty && value != String(model.prefs.proxy.controllerPort) { secret = "" }
                 draft.controllerPort = Int(value) ?? 0
             }
-            Text("DNS 和分流由代理服务或应用处理。检测只确认 TCP 端口可达，请使用可信的代理。")
+            Text("DNS 和分流由代理服务或应用处理。端口可达不代表流量已走代理，请使用可信的地址。")
                 .font(.callout).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             HStack {
@@ -98,7 +98,7 @@ struct ProxyEditor: View {
         switch draft.source {
         case .automatic, .manual:
             if draft.source == .automatic {
-                hint("优先使用系统静态代理。未配置时使用下方备用地址。")
+                hint("优先使用系统代理，其次检测运行中的客户端、备用地址和本机常用代理端口。")
             }
             HStack {
                 Picker("协议", selection: $draft.manual.kind) {

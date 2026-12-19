@@ -91,7 +91,7 @@ struct StatusBanner: View {
                         .frame(width: 9, height: 9).padding(4).background(Color.grove.opacity(0.1), in: Circle())
                     Text(model.reachable == nil ? "正在检测" : model.reachable == true ? "端口可达" : "代理不可用")
                         .font(.system(size: compact ? 17 : 21, weight: .bold))
-                    if !compact {
+                    if !compact && model.resolved != nil {
                         Text(model.detail).font(.callout).lineLimit(1).help(model.detail)
                     }
                 }
