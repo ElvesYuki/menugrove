@@ -92,24 +92,29 @@ final class SystemMeter: ObservableObject {
 
     static func draw(cpu: Int?, memory: Int?, traffic: Traffic) -> NSImage {
         let size = NSSize(width: 119, height: 22)
+        let leadingInset: CGFloat = 5
         let percent: (Int?) -> String = { $0.map { "\($0)%" } ?? "—" }
         let result = NSImage(size: size, flipped: true) { _ in
-            func write(_ text: String, x: CGFloat, y: CGFloat, label: Bool = false, right: Bool = false) {
+            func write(_ text: String, x: CGFloat, y: CGFloat, label: Bool = false, right: Bool = false, kern: CGFloat = 0) {
                 let attributes: [NSAttributedString.Key: Any] = [
                     .font: label ? NSFont.systemFont(ofSize: 9, weight: .bold)
                                  : NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
-                    .foregroundColor: NSColor.black.withAlphaComponent(label ? 0.85 : 1)
+                    .foregroundColor: NSColor.black.withAlphaComponent(label ? 0.85 : 1),
+                    .kern: kern
                 ]
                 let value = text as NSString
                 let origin = right ? x - value.size(withAttributes: attributes).width : x
-                value.draw(at: NSPoint(x: origin, y: y), withAttributes: attributes)
+                value.draw(at: NSPoint(x: leadingInset + origin, y: y), withAttributes: attributes)
             }
             for (index, value) in [cpu, memory].enumerated() {
                 let y = CGFloat(index * 11)
                 write(index == 0 ? "CPU" : "MEM", x: 0, y: y, label: true)
                 write(percent(value), x: 54, y: y - 0.5, right: true)
+                let speed = Traffic.format(index == 0 ? traffic.received : traffic.sent)
+                // Keep both columns stationary as the number of digits changes.
                 write(index == 0 ? "↓" : "↑", x: 63, y: y - 0.5)
-                write(Traffic.format(index == 0 ? traffic.received : traffic.sent), x: 119, y: y - 0.5, right: true)
+                // Rounding can produce "1000M/s". Tighten only these long values.
+                write(speed, x: 74, y: y - 0.5, kern: speed.count > 6 ? -0.8 : 0)
             }
             return true
         }

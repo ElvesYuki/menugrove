@@ -23,106 +23,174 @@ private final class NotchWindow: NSPanel {
     }
 }
 
-// The neck stays at the hardware width. Its edges turn gradually into the panel shoulders.
-private struct NotchShape: Shape {
-    let neck: CGFloat
-    let overlap: CGFloat
-    let retracted: Bool
-
-    func path(in rect: CGRect) -> Path {
-        let left = rect.midX - neck / 2
-        let right = rect.midX + neck / 2
-        let y = overlap + 10
-        let top = retracted ? y : 0
-        let start = retracted ? y : max(0, overlap - 8)
-        let bend = retracted ? y : y - 2
-        let flare: CGFloat = 34
-        let r: CGFloat = 28
-        var p = Path()
-        p.move(to: CGPoint(x: left, y: top))
-        p.addLine(to: CGPoint(x: right, y: top))
-        p.addLine(to: CGPoint(x: right, y: start))
-        p.addCurve(to: CGPoint(x: right + flare, y: y),
-                   control1: CGPoint(x: right, y: bend), control2: CGPoint(x: right + 10, y: y))
-        p.addLine(to: CGPoint(x: rect.width - r, y: y))
-        p.addQuadCurve(to: CGPoint(x: rect.width, y: y + r), control: CGPoint(x: rect.width, y: y))
-        p.addLine(to: CGPoint(x: rect.width, y: rect.height - r))
-        p.addQuadCurve(to: CGPoint(x: rect.width - r, y: rect.height), control: CGPoint(x: rect.width, y: rect.height))
-        p.addLine(to: CGPoint(x: r, y: rect.height))
-        p.addQuadCurve(to: CGPoint(x: 0, y: rect.height - r), control: CGPoint(x: 0, y: rect.height))
-        p.addLine(to: CGPoint(x: 0, y: y + r))
-        p.addQuadCurve(to: CGPoint(x: r, y: y), control: CGPoint(x: 0, y: y))
-        p.addLine(to: CGPoint(x: left - flare, y: y))
-        p.addCurve(to: CGPoint(x: left, y: start),
-                   control1: CGPoint(x: left - 10, y: y), control2: CGPoint(x: left, y: bend))
-        p.closeSubpath()
-        return p
-    }
-}
-
-// Only the black connector enters the camera area. Keep moving content below it.
-private final class SlideViewport: NSView {
-    let neck: CGFloat
-    let overlap: CGFloat
+// Keep the layout fixed. The shell and content share one top-centred animation.
+private final class NotchViewport: NSView {
+    static let shoulder: CGFloat = 12
+    private let collapsed: CGSize
     private let silhouette = CAShapeLayer()
-    private var retracted = false
+    private var expanded = false
 
-    private let connector = CALayer()
-
-    init(frame: CGRect, neck: CGFloat, overlap: CGFloat) {
-        self.overlap = overlap
-        self.neck = neck
+    init(frame: CGRect, collapsed: CGSize) {
+        self.collapsed = collapsed
         super.init(frame: frame)
         wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
         layer?.mask = silhouette
-        connector.backgroundColor = NSColor.black.cgColor
-        connector.zPosition = 1
-        layer?.addSublayer(connector)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    private var outline: CGPath {
-        let shape = NotchShape(neck: neck, overlap: overlap, retracted: retracted).path(in: bounds)
+    private func outline(_ progress: CGFloat) -> CGPath {
+        let shoulder = Self.shoulder * progress
+        let width = collapsed.width + (bounds.width - collapsed.width) * progress - 2 * shoulder
+        let height = collapsed.height + (bounds.height - collapsed.height) * progress
+        let x = (bounds.width - width) / 2
+        let radius = min(height / 2, 10 + 18 * progress)
+        var path = Path()
+        path.move(to: CGPoint(x: x - shoulder, y: 0))
+        path.addLine(to: CGPoint(x: x + width + shoulder, y: 0))
+        path.addQuadCurve(to: CGPoint(x: x + width, y: shoulder), control: CGPoint(x: x + width, y: 0))
+        path.addLine(to: CGPoint(x: x + width, y: height - radius))
+        path.addQuadCurve(to: CGPoint(x: x + width - radius, y: height),
+                          control: CGPoint(x: x + width, y: height))
+        path.addLine(to: CGPoint(x: x + radius, y: height))
+        path.addQuadCurve(to: CGPoint(x: x, y: height - radius), control: CGPoint(x: x, y: height))
+        path.addLine(to: CGPoint(x: x, y: shoulder))
+        path.addQuadCurve(to: CGPoint(x: x - shoulder, y: 0), control: CGPoint(x: x, y: 0))
+        path.closeSubpath()
         let flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: bounds.height)
-        return layer?.isGeometryFlipped == true ? shape.cgPath : shape.applying(flip).cgPath
-    }
-
-    // Collapse the neck as the panel moves, including the content underneath it.
-    func setRetracted(_ value: Bool, slideDuration: TimeInterval) {
-        guard retracted != value else { return }
-        let animation = CABasicAnimation(keyPath: "path")
-        animation.fromValue = silhouette.presentation()?.path ?? silhouette.path
-        retracted = value
-        silhouette.path = outline
-        animation.toValue = silhouette.path
-        animation.duration = slideDuration * (value ? 0.80 : 0.45)
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        silhouette.add(animation, forKey: "neck")
+        return layer?.isGeometryFlipped == true ? path.cgPath : path.applying(flip).cgPath
     }
 
     override func layout() {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        connector.frame = CGRect(x: 0, y: layer?.isGeometryFlipped == true ? 0 : bounds.height - overlap,
-                                 width: bounds.width, height: overlap)
         silhouette.frame = bounds
-        silhouette.path = outline
+        silhouette.path = outline(expanded ? 1 : 0)
+        CATransaction.commit()
+    }
+
+    func animate(opening: Bool, completion: @escaping () -> Void) {
+        guard let body = subviews.first?.layer else { completion(); return }
+        let labels = subviews.dropFirst().first?.layer
+        let labelOpacity = labels?.presentation()?.opacity ?? labels?.opacity ?? 0
+        let visible = silhouette.presentation()?.path?.boundingBox.height
+        let progress = visible.map { ($0 - collapsed.height) / max(1, bounds.height - collapsed.height) }
+        let from = min(1, max(0, progress ?? (expanded ? 1 : 0)))
+        expanded = opening
+        let end: CGFloat = opening ? 1 : 0
+        let distance = abs(end - from)
+        let bounce = min(0.015, 5 / bounds.height) * distance
+        let steps: [CGFloat] = opening ? [from, 1, 1 - bounce, 1] : [from, 0]
+        let duration = (opening ? 0.40 : 0.26) * distance
+
+        func animation(_ key: String, _ values: [Any]) -> CAKeyframeAnimation {
+            let motion = CAKeyframeAnimation(keyPath: key)
+            motion.values = values
+            motion.keyTimes = opening ? [0, 0.68, 0.84, 1] : [0, 1]
+            motion.duration = duration
+            motion.timingFunctions = opening ? [
+                CAMediaTimingFunction(controlPoints: 0.22, 0.61, 0.36, 1),
+                CAMediaTimingFunction(name: .easeInEaseOut),
+                CAMediaTimingFunction(name: .easeInEaseOut)
+            ] : [CAMediaTimingFunction(controlPoints: 0.36, 0.02, 0.74, 0.48)]
+            return motion
+        }
+
+        // Scale text and icons uniformly, keeping their top edge below the camera.
+        func transform(_ t: CGFloat) -> CATransform3D {
+            let scale = t + (1 - t) * collapsed.width / (bounds.width - 2 * Self.shoulder)
+            let top = layer?.isGeometryFlipped == true ? 0.0 : 1.0
+            var result = CATransform3DMakeScale(scale, scale, 1)
+            result.m42 = (top - body.anchorPoint.y) * (bounds.height - collapsed.height) * (1 - scale)
+            return result
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        silhouette.path = outline(end)
+        body.transform = transform(end)
+        body.opacity = Float(end)
+        labels?.opacity = Float(end)
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || duration < 0.01 {
+            silhouette.removeAnimation(forKey: "notch")
+            body.removeAnimation(forKey: "scale")
+            body.removeAnimation(forKey: "fade")
+            labels?.removeAnimation(forKey: "fade")
+            CATransaction.commit()
+            completion()
+            return
+        }
+        CATransaction.setCompletionBlock(completion)
+        if let labels {
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [labelOpacity, opening ? labelOpacity : 0, Float(end)]
+            fade.keyTimes = opening ? [0, 0.4, 1] : [0, 0.25, 1]
+            fade.duration = duration
+            labels.add(fade, forKey: "fade")
+        }
+        silhouette.add(animation("path", steps.map(outline)), forKey: "notch")
+        body.add(animation("transform", steps.map { NSValue(caTransform3D: transform($0)) }), forKey: "scale")
+        body.add(animation("opacity", steps.map { Float($0) }), forKey: "fade")
         CATransaction.commit()
     }
 }
 
+private struct NotchIndicators: View {
+    @ObservedObject var launcher: Launcher
+    let side: CGFloat
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(launcher.reachable == nil ? Color.secondary : launcher.reachable == true ? .grove : .orange)
+                    .frame(width: 6, height: 6)
+                if let reachable = launcher.reachable {
+                    Text(side >= 74 ? (reachable ? "端口可达" : "端口不可达") : (reachable ? "可达" : "不可达"))
+                } else {
+                    Text("检测中")
+                }
+            }
+            .frame(width: side)
+            Spacer(minLength: 0)
+            Group {
+                if let endpoint = launcher.resolved {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            Text(endpoint.kind.rawValue).foregroundStyle(Color.grove)
+                            Text(String(endpoint.port))
+                        }.fixedSize()
+                        Text(String(endpoint.port))
+                    }
+                } else {
+                    Text("—")
+                }
+            }
+            .frame(width: side - 12)
+            .padding(.horizontal, 6)
+        }
+        .font(.system(size: 11, weight: .semibold, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(.white.opacity(0.9))
+        .lineLimit(1)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
 private struct NotchContent: View {
+    let width: CGFloat
     let overlap: CGFloat
     let launch: (Entry) -> Void
     let manage: () -> Void
     let resize: (CGSize) -> Void
     var body: some View {
         Panel(manage: manage, launch: launch)
+            .frame(width: width)
             .padding(.top, overlap + 10)
             .padding(.bottom, 4)
             .background(Color.black)
+            .padding(.horizontal, NotchViewport.shoulder)
             .fixedSize()
             .onGeometryChange(for: CGSize.self) { $0.size } action: { resize($0) }
             .environment(\.colorScheme, .dark)
@@ -159,7 +227,7 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func toggle() {
         if let panel {
             if closing {
-                slide(panel, opening: true)
+                animatePanel(panel, opening: true)
                 panel.makeKeyAndOrderFront(nil)
             } else { dismiss() }
             return
@@ -171,6 +239,14 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let overlap = screen.safeAreaInsets.top
         let top = screen.frame.maxY
         let center = (left + right) / 2
+        // Keep the meter clickable even when the menu bar is crowded.
+        var width: CGFloat = 404
+        if let button = item?.button, let statusWindow = button.window, statusWindow.screen == screen {
+            let frame = statusWindow.convertToScreen(button.convert(button.bounds, to: nil))
+            if frame.minX > center {
+                width = min(width, max(300, 2 * floor(frame.minX - center - NotchViewport.shoulder - 6)))
+            }
+        }
         let window = NotchWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                  backing: .buffered, defer: false)
         panel = window
@@ -191,7 +267,7 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 window?.setFrame(frame, display: true)
             }
         }
-        let content = NotchContent(overlap: overlap, launch: { [weak self, weak window] entry in
+        let content = NotchContent(width: width, overlap: overlap, launch: { [weak self, weak window] entry in
             guard let self, let window, self.panel === window, !window.moving else { return }
             let session = self.transition
             self.launcher.launch(entry) { [weak self] in
@@ -200,20 +276,36 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }, manage: { [weak self] in self?.showManager() }, resize: resize)
         let host = NSHostingView(rootView: content.environmentObject(launcher))
-        host.sizingOptions = []
         let size = host.fittingSize
+        host.sizingOptions = []
         resize(size)
         host.frame = NSRect(origin: .zero, size: size)
         // Keep SwiftUI's scroll viewport at its final size throughout the reveal.
-        let container = SlideViewport(frame: host.frame, neck: right - left, overlap: overlap)
+        let container = NotchViewport(frame: host.frame, collapsed: CGSize(width: min(width, right - left), height: overlap))
         host.autoresizingMask = [.width, .height]
         host.wantsLayer = true
         container.addSubview(host)
+        // Keep labels outside the physical camera even while the content scales.
+        let side = (width - (right - left)) / 2
+        if overlap >= 20, side >= 54 {
+            let indicators = NSHostingView(rootView: NotchIndicators(launcher: launcher, side: side))
+            indicators.sizingOptions = []
+            indicators.wantsLayer = true
+            indicators.layer?.opacity = 0
+            indicators.frame = NSRect(x: NotchViewport.shoulder, y: size.height - overlap,
+                                      width: width, height: overlap)
+            indicators.autoresizingMask = [.minYMargin, .width]
+            container.addSubview(indicators)
+        }
         window.contentView = container
         container.layoutSubtreeIfNeeded()
-        slide(window, opening: true)
+        animatePanel(window, opening: true)
         window.makeKeyAndOrderFront(nil)
-        outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+        outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            // macOS also reports the status item's click through the global monitor.
+            // Let the button action handle it once, including mid-animation reversals.
+            if event.type == .leftMouseDown, let bar = self?.item?.button?.window,
+               bar.frame.contains(event.cgEvent?.unflippedLocation ?? NSEvent.mouseLocation) { return }
             self?.dismiss()
         }
         local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
@@ -230,62 +322,42 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func slide(_ window: NotchWindow, opening: Bool) {
+    private func setSelected(_ selected: Bool) {
+        guard let button = item?.button else { return }
+        button.state = selected ? .on : .off
+        button.wantsLayer = true
+        button.layer?.cornerRadius = button.bounds.height / 2
+        button.effectiveAppearance.performAsCurrentDrawingAppearance {
+            button.layer?.backgroundColor = selected ? NSColor.labelColor.withAlphaComponent(0.14).cgColor : nil
+        }
+    }
+
+    private func animatePanel(_ window: NotchWindow, opening: Bool) {
         closing = !opening
+        setSelected(opening)
         transition += 1
         let current = transition
         window.moving = true
         window.ignoresMouseEvents = closing
-        guard let container = window.contentView as? SlideViewport, let viewport = container.layer,
-              let body = window.contentView?.subviews.first?.layer,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            window.moving = false
-            if closing { removePanel() }
+        guard let container = window.contentView as? NotchViewport else {
+            removePanel()
             return
         }
-
-        let hidden = (viewport.bounds.height - container.overlap) * (viewport.isGeometryFlipped ? -1 : 1)
-        let key = "notchSlide"
-        let from = body.animation(forKey: key) == nil ? (opening ? hidden : 0)
-            : body.presentation()?.transform.m42 ?? body.transform.m42
-        let to: CGFloat = opening ? 0 : hidden
-        let motion = CAKeyframeAnimation(keyPath: "transform.translation.y")
-        let distance = min(1, abs(to - from) / max(1, abs(hidden)))
-        if opening {
-            let recoil = min(4, abs(from) * 0.04) * (hidden < 0 ? -1 : 1)
-            motion.values = [from, 0, recoil, 0]
-            motion.keyTimes = [0, 0.66, 0.83, 1]
-            motion.timingFunctions = [
-                CAMediaTimingFunction(controlPoints: 0.22, 0.61, 0.36, 1),
-                CAMediaTimingFunction(name: .easeInEaseOut),
-                CAMediaTimingFunction(name: .easeInEaseOut)
-            ]
-            motion.duration = 0.40 * distance
-        } else {
-            motion.values = [from, to]
-            motion.timingFunctions = [CAMediaTimingFunction(controlPoints: 0.4, 0, 0.8, 0.45)]
-            motion.duration = 0.21 * distance
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock { [weak self, weak window] in
+        container.animate(opening: opening) { [weak self, weak window] in
             guard let self, self.transition == current else { return }
             if self.closing { self.removePanel() }
             else { window?.moving = false }
         }
-        container.setRetracted(closing, slideDuration: motion.duration)
-        body.transform = CATransform3DMakeTranslation(0, to, 0)
-        body.add(motion, forKey: key)
-        CATransaction.commit()
     }
 
     @objc private func dismiss() {
         guard let panel, !closing else { return }
-        slide(panel, opening: false)
+        animatePanel(panel, opening: false)
     }
 
     private func removePanel() {
         closing = false
+        setSelected(false)
         if let outside { NSEvent.removeMonitor(outside) }
         if let local { NSEvent.removeMonitor(local) }
         outside = nil
