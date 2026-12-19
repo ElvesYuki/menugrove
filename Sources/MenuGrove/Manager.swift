@@ -9,9 +9,7 @@ struct Manager: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 20) {
-                Image(systemName: "leaf.fill").font(.system(size: 23, weight: .medium))
-                    .foregroundStyle(Color.paper).frame(width: 46, height: 46)
-                    .background(Color.grove.gradient, in: RoundedRectangle(cornerRadius: 16)).padding(.bottom, 12)
+                GroveMark().frame(width: 46, height: 46).padding(.bottom, 12)
                 navigation("应用", "square.grid.2x2.fill", false)
                 navigation("代理", "network", true)
                 Spacer()

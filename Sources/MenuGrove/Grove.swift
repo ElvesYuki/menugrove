@@ -116,8 +116,7 @@ struct Panel: View {
         let apps = model.prefs.apps.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
         VStack(spacing: 0) {
             HStack {
-                Image(systemName: "leaf.fill").foregroundStyle(Color.paper)
-                    .frame(width: 28, height: 28).background(Color.grove.gradient, in: RoundedRectangle(cornerRadius: 8))
+                GroveMark().frame(width: 28, height: 28)
                 Text("MenuGrove").font(.system(size: 17, weight: .bold, design: .rounded))
                 Spacer()
                 HStack(spacing: 2) {
