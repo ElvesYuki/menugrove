@@ -23,7 +23,7 @@ struct Manager: View {
                 }.disabled(model.needsRecovery).id(model.needsRecovery)
                 Feedback()
             }.padding(22).background(Color.paper, in: RoundedRectangle(cornerRadius: 26)).padding([.trailing, .bottom], 10)
-        }.frame(width: 746).background(Color.surface).tint(Color.grove).task { await model.monitor() }
+        }.frame(width: 746).background(Color.surface).tint(Color.grove).monitorRoutes().task { await model.monitor() }
     }
 
     private func navigation(_ title: String, _ symbol: String, _ tab: Bool) -> some View {
@@ -42,6 +42,7 @@ struct Manager: View {
                 Text("我的应用").font(.system(size: 19, weight: .bold))
                 Text("\(model.prefs.apps.count)").foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
+                RouteSourceButton()
                 Button("添加应用", systemImage: "plus") { model.choose() }
                     .buttonStyle(GroveAction(primary: true))
             }
@@ -60,7 +61,11 @@ struct Manager: View {
                     Icon(entry: app)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.title).font(.headline).lineLimit(1)
-                        Text(app.path).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        if app.running != nil {
+                            RouteLabel(id: app.id)
+                        } else {
+                            Text(app.path).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        }
                     }.help(app.path)
                     Spacer()
                     Menu {

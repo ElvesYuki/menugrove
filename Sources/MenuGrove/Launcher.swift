@@ -25,17 +25,62 @@ final class Launcher: ObservableObject {
                 }
                 invalidate()
             }
+            if oldValue.apps != prefs.apps {
+                let paths = Dictionary(uniqueKeysWithValues: prefs.apps.map { ($0.id, $0.path) })
+                let removed = oldValue.apps.filter { paths[$0.id] != $0.path }
+                if !removed.isEmpty {
+                    routeGeneration = UUID()
+                    for app in removed { lastRoutes.removeValue(forKey: app.id) }
+                }
+            }
             if !loading { save() }
         }
     }
     @Published var reachable: Bool?
-    @Published var resolved: Endpoint?
+    @Published var resolved: Endpoint? {
+        didSet {
+            if let resolved, resolved != lastEndpoint {
+                clearRoutes()
+                lastEndpoint = resolved
+            }
+        }
+    }
     @Published var detail = ""
     @Published private(set) var token = ""
     @Published private(set) var confirmed = false
     @Published private(set) var diagnostic = ""
     @Published private(set) var diagnosing = false
     private let probes = ProbeCoordinator()
+    private(set) var routeGeneration = UUID()
+    private var lastEndpoint: Endpoint?
+    @Published private(set) var lastRoutes = AppRoutes()
+
+    private func clearRoutes() {
+        routeGeneration = UUID()
+        if !lastRoutes.isEmpty { lastRoutes = [:] }
+    }
+
+    // Only positive observations can replace the last known routes for an app.
+    func rememberRoutes(_ values: AppRoutes, generation: UUID) {
+        guard generation == routeGeneration, !needsRecovery, !values.isEmpty else { return }
+        let updates = values.filter { id, routes in
+            !routes.isEmpty && lastRoutes[id] != routes && prefs.apps.contains { $0.id == id }
+        }
+        if !updates.isEmpty { lastRoutes.merge(updates) { _, latest in latest } }
+    }
+
+    struct RouteController {
+        let port: Int
+        let secret: String
+    }
+    @Published private(set) var routeController: RouteController?
+
+    func useRouteController(_ controller: RouteController?) {
+        guard !needsRecovery else { return }
+        clearRoutes()
+        routeController = controller
+    }
+
     private var observations = Set<AnyCancellable>()
     private var diagnosticTask: Task<Void, Never>?
     private var latestRequest = UUID()
@@ -74,6 +119,8 @@ final class Launcher: ObservableObject {
     }
 
     private func invalidate() {
+        if needsRecovery { routeController = nil }
+        clearRoutes()
         probes.invalidate()
         diagnosticTask?.cancel()
         diagnosticTask = nil

@@ -19,7 +19,13 @@ enum ProxyService {
     }
 
     static func controller(port: Int, token: String) async throws -> ListenerConfig {
-        guard (1...65535).contains(port), let url = URL(string: "http://127.0.0.1:\(port)/configs") else {
+        let data = try await controllerData(port: port, token: token, connections: false)
+        return try JSONDecoder().decode(ListenerConfig.self, from: data)
+    }
+
+    static func controllerData(port: Int, token: String, connections: Bool) async throws -> Data {
+        let path = connections ? "connections" : "configs"
+        guard (1...65535).contains(port), let url = URL(string: "http://127.0.0.1:\(port)/\(path)") else {
             throw URLError(.badURL)
         }
         let config = URLSessionConfiguration.ephemeral
@@ -33,12 +39,13 @@ enum ProxyService {
         if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         let (bytes, response) = try await session.bytes(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let limit = connections ? 4 * 1024 * 1024 : 1024 * 1024
         var data = Data()
         for try await byte in bytes {
-            guard data.count < 1024 * 1024 else { throw URLError(.dataLengthExceedsMaximum) }
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
             data.append(byte)
         }
-        return try JSONDecoder().decode(ListenerConfig.self, from: data)
+        return data
     }
 }
 

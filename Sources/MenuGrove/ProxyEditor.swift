@@ -131,7 +131,7 @@ struct ProxyEditor: View {
                     SecureField("密钥（可选，仅本次运行）", text: $secret)
                 }.padding(.top, 6)
             }
-            hint("只读访问本机 /configs，获取监听端口和运行模式。仅向可信控制端口提供密钥。")
+            hint("读取本机 /configs 和 /connections，显示端口与应用路由。仅向可信控制端口提供密钥。")
         }
     }
     @State private var expanded = true

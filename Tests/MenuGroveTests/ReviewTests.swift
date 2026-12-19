@@ -69,3 +69,44 @@ final class ReviewTests: XCTestCase {
         XCTAssertNil(missing)
     }
 }
+
+extension ReviewTests {
+    @MainActor func testLastRoutesSurviveIdleAndFollowIndividualApps() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let launcher = Launcher(directory: dir)
+        launcher.prefs.apps = [Entry(id: "a", path: "/A.app"), Entry(id: "b", path: "/B.app")]
+        let generation = launcher.routeGeneration
+        launcher.rememberRoutes(["a": [.node("X"), .direct], "b": [.direct]], generation: generation)
+        launcher.rememberRoutes([:], generation: generation)
+        launcher.rememberRoutes(["a": []], generation: generation)
+        XCTAssertEqual(launcher.lastRoutes["a"], [.node("X"), .direct])
+        launcher.rememberRoutes(["a": [.node("Y")]], generation: generation)
+        XCTAssertEqual(launcher.lastRoutes, ["a": [.node("Y")], "b": [.direct]])
+        launcher.prefs.apps.removeFirst()
+        XCTAssertEqual(launcher.lastRoutes, ["b": [.direct]])
+        XCTAssertTrue(Launcher(directory: dir).lastRoutes.isEmpty)
+    }
+
+    @MainActor func testRouteSourceChangesRejectOldResults() {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let launcher = Launcher(directory: dir)
+        launcher.prefs.apps = [Entry(id: "a", path: "/A.app")]
+        launcher.resolved = Endpoint()
+        let generation = launcher.routeGeneration
+        launcher.rememberRoutes(["a": [.direct]], generation: generation)
+        launcher.resolved = nil
+        launcher.resolved = Endpoint()
+        XCTAssertEqual(launcher.lastRoutes["a"], [.direct])
+        launcher.useRouteController(.init(port: 9090, secret: ""))
+        launcher.rememberRoutes(["a": [.direct]], generation: generation)
+        XCTAssertTrue(launcher.lastRoutes.isEmpty)
+        launcher.rememberRoutes(["a": [.direct]], generation: launcher.routeGeneration)
+        launcher.resolved?.port = 8888
+        XCTAssertTrue(launcher.lastRoutes.isEmpty)
+        launcher.rememberRoutes(["a": [.direct]], generation: launcher.routeGeneration)
+        launcher.prefs.proxy.manual.port = 8888
+        XCTAssertTrue(launcher.lastRoutes.isEmpty)
+    }
+}

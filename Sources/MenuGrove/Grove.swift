@@ -72,14 +72,18 @@ private struct LaunchRow: View {
                 Icon(entry: app)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.title).font(.headline).lineLimit(1)
-                    Label(app.policy.label, systemImage: app.policy.symbol)
-                        .font(.caption.weight(.medium)).foregroundStyle(app.policy.tone)
+                    if running {
+                        RouteLabel(id: app.id)
+                    } else {
+                        Label(app.policy.label, systemImage: app.policy.symbol)
+                            .font(.caption.weight(.medium)).foregroundStyle(app.policy.tone)
+                    }
                 }
                 Spacer()
                 if model.launchingID == app.id {
                     ProgressView().controlSize(.small)
                 } else {
-                    Label(running ? "切换" : "启动", systemImage: running ? "macwindow.on.rectangle" : "arrow.up.right")
+                    Label(running ? "切换" : "启动", systemImage: running ? "macwindow.on.rectangle" : "arrow.up.right").fixedSize()
                         .font(.callout).foregroundStyle(hovered ? Color.grove : .secondary)
                 }
             }
@@ -168,6 +172,6 @@ struct Panel: View {
                 .padding(5).background(Color.surface, in: RoundedRectangle(cornerRadius: 18)).padding(12)
             }
             Feedback().padding(.horizontal, 16).padding(.bottom, model.message.isEmpty && model.storageError == nil ? 0 : 10)
-        }.background(Color.black).tint(Color.grove).task { await model.monitor() }
+        }.background(Color.black).tint(Color.grove).monitorRoutes().task { await model.monitor() }
     }
 }
