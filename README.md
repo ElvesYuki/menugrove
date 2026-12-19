@@ -1,5 +1,14 @@
 # MenuGrove
 
+[![下载 macOS 通用版 DMG](https://img.shields.io/badge/下载_MenuGrove-DMG-137C68?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)
+[![最新版本](https://img.shields.io/github/v/release/ElvesYuki/menugrove?label=Release)](https://github.com/ElvesYuki/menugrove/releases/latest)
+![macOS 15 及以上](https://img.shields.io/badge/macOS-15%2B-30363d)
+![支持 Apple Silicon 和 Intel](https://img.shields.io/badge/Apple_Silicon_%2B_Intel-Universal-30363d)
+
+[下载安装](#下载安装) · [首次打开与常见问题](#首次打开与常见问题) · [配置 Codex](#用-menugrove-启动-codex) · [观看 9 秒演示](docs/media/demo.mp4) · [从源码构建](#从源码构建)
+
+> 当前安装包采用临时签名，未使用 Apple Developer ID 签名，也未经过 Apple 公证。首次打开前请阅读下方安全提示。
+
 **为解决 Mac 上 Codex 反复重连而做的菜单栏工具。无需改动 Codex，点一下就能带着代理设置启动原应用。**
 
 如果从 Dock 打开 Codex 后经常看到「正在重连」，但在终端里设置代理环境变量再启动就能稳定连接，MenuGrove 可以帮你省掉每次手动敲命令的步骤。
@@ -8,13 +17,46 @@
 - **打开后照常使用。** 从 MenuGrove 菜单栏面板点一下 Codex，你会看到熟悉的 Codex 界面，Dock 里也保留原来的应用图标。之后可以照常用 Dock 或 ⌘Tab 切换。
 - **MenuGrove 在后台常驻。** 它只在菜单栏显示系统指标，不占用 Dock 位置。启动成功后面板自动收起，退出 MenuGrove 也不会关闭已经打开的 Codex。
 
-[配置 Codex](#用-menugrove-启动-codex) · [观看 9 秒面板演示（MP4）](docs/media/demo.mp4) · [从源码构建](#从源码构建)
-
 [![MenuGrove 菜单栏面板，显示代理端口、实时系统指标和应用列表。图中以 ChatGPT 为例。](docs/media/panel.png)](docs/media/demo.mp4)
+
+## 下载安装
+
+支持 **macOS 15 或更高版本**。Apple Silicon 和 Intel Mac 共用同一个安装包，不需要安装 Xcode。
+
+1. 下载 [MenuGrove.dmg](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)。在 [Releases](https://github.com/ElvesYuki/menugrove/releases/latest) 页面手动下载时，选择 Assets 中的 DMG。`Source code` 是给开发者的源码。
+2. 打开磁盘映像，把 **MenuGrove** 拖到 **Applications（应用程序）**。更新前先从 MenuGrove 面板右上角退出旧版，再替换原位置的应用，避免保留两个副本。
+3. 推出磁盘映像，从「应用程序」打开 MenuGrove。在屏幕顶部点击 CPU、内存和网速数字即可展开面板。
+
+<img src="docs/media/install.png" alt="打开安装盘，把 MenuGrove.app 拖入 Applications 文件夹" width="530">
+
+<details>
+<summary>校验下载的 DMG（SHA-256）</summary>
+
+将[校验文件](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg.sha256)与同一版本的 DMG 保存在「下载」目录，保留原文件名。在终端执行以下命令。
+
+```sh
+cd ~/Downloads
+shasum -a 256 -c MenuGrove.dmg.sha256
+```
+
+出现 `MenuGrove.dmg: OK` 说明文件与该版本的校验值一致。校验和不能替代开发者签名和公证。
+
+</details>
+
+### 首次打开与常见问题
+
+| 遇到的情况 | 处理方法 |
+| --- | --- |
+| 提示无法验证开发者或 Apple 无法验证 App | 先取消并确认来自本仓库的 Release，核对文件校验值。仅在确认信任且了解风险后，前往「系统设置 → 隐私与安全性」，在安全性区域找到 MenuGrove，点击「仍要打开」并确认。参阅 [Apple 的安全提示说明](https://support.apple.com/zh-cn/102445)。 |
+| 没有「仍要打开」选项 | 确认已从「应用程序」尝试打开一次。受管理的 Mac 请联系管理员，也可以按下文从源码构建。无需关闭系统安全功能。 |
+| 校验失败、磁盘映像打不开或提示已损坏 | 停止安装，删除下载的副本，从同一个 Release 重新下载 DMG 和校验文件。仍有问题时请[提交问题](https://github.com/ElvesYuki/menugrove/issues)，附上系统版本和报错，隐去密钥及订阅信息。 |
+| 提示含恶意软件或会损害电脑 | 停止使用并删除该副本，不要绕过警告。 |
+| 打开后没有窗口或 Dock 图标 | MenuGrove 在菜单栏后台运行。查找 CPU、内存和上下行速率，点击展开。菜单栏空间不足时可先切到访达。 |
+| Codex 仍然重连 | 用 ⌘Q 完全退出 Codex，确认代理客户端正在运行，核对端口和协议，再从 MenuGrove 启动。参见[重连排查](#为什么点了-codex-还是在重连)。 |
 
 ## 用 MenuGrove 启动 Codex
 
-准备好一个正在运行的 HTTP 或 SOCKS5 代理服务。还没有 MenuGrove 应用包的话，可以先[从源码构建](#从源码构建)。
+准备好一个正在运行的 HTTP 或 SOCKS5 代理服务。
 
 1. **添加 Codex。** 启动 MenuGrove，点击菜单栏里的 CPU、内存或网速数字。点击面板右上角的「＋」，选择 `Codex.app`。
 2. **配置代理。** 点击「＋」旁的滑杆图标，打开「管理应用与代理」，选择左侧的「代理」。建议先选「自动检测」。如果想指定地址，例如本机代理客户端的 HTTP 端口是 `7890`，可选「手动配置」，填写 `127.0.0.1` 和 `7890`，再点击「保存并检测」。请以自己客户端显示的协议和端口为准。
@@ -136,6 +178,12 @@ open .build/MenuGrove.app
 ```
 
 构建脚本生成本机临时签名的应用包，不会自动安装或公证。要保留应用，可以把 `.build/MenuGrove.app` 复制到 `~/Applications`。
+
+### 打包与发布（维护者）
+
+运行 `./scripts/package-dmg.sh v0.1.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
+
+发布新版本前，更新 [发布说明](scripts/release-notes.md) 并将改动合入 `main`。在已同步的 `main` 上创建并推送一个未使用的版本标签（例如 `git tag v0.1.1` 和 `git push origin v0.1.1`）。推送标签会触发[自动发布工作流](.github/workflows/release.yml)，测试和安装包检查通过后将公开发布。不要移动已发布的标签。
 
 ## 配置与恢复
 
