@@ -44,8 +44,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  sign:
     needs: build
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-dmg
+      - name: Verify archive and pinned Sparkle tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          shasum -a 256 MenuGrove.dmg | cmp - MenuGrove.dmg.sha256
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL \
+            https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip -o sparkle.zip
+          echo "f5328479d1cc4474e22ee872b4bba05f1db736490aedf9edfa50cf07f98a6c15  sparkle.zip" | shasum -a 256 -c -
+          ditto -x -k sparkle.zip sdk
+          mkdir archives
+          cp MenuGrove.dmg archives/
+          cp release-notes.md archives/MenuGrove.md
+      - name: Sign feed and DMG, verify signatures
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.MENUGROVE_ED25519_KEY }}
+        run: |
+          set -euo pipefail
+          : "${SIGNING_KEY:?Missing update signing key}"
+          key="$SIGNING_KEY"
+          unset SIGNING_KEY
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/"
+          printf '%s' "$key" | sdk/bin/generate_appcast --ed-key-file - --maximum-deltas 0 \
+            --embed-release-notes --download-url-prefix "$url" archives
+          feed=archives/appcast.xml
+          printf '%s' "$key" | sdk/bin/sign_update --verify --ed-key-file - "$feed"
+          grep -Fq "<sparkle:bundleIdentifier>io.github.elvesyuki.MenuGrove</sparkle:bundleIdentifier>" "$feed"
+          grep -Fq "<sparkle:shortVersionString>${GITHUB_REF_NAME#v}</sparkle:shortVersionString>" "$feed"
+          grep -Fq "url=\"${url}MenuGrove.dmg\"" "$feed"
+          sig=$(xmllint --xpath 'string(//enclosure/@*[local-name()="edSignature"])' "$feed")
+          test -n "$sig"
+          printf '%s' "$key" | sdk/bin/sign_update --verify --ed-key-file - MenuGrove.dmg "$sig"
+          unset key
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-feed
+          path: archives/appcast.xml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -54,6 +103,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verified-dmg
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-feed
       - name: Verify checksum and publish
         shell: bash
         env:
@@ -62,6 +114,6 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           sha256sum MenuGrove.dmg | cmp - MenuGrove.dmg.sha256
-          gh release create "$GITHUB_REF_NAME" MenuGrove.dmg MenuGrove.dmg.sha256 \
+          gh release create "$GITHUB_REF_NAME" MenuGrove.dmg MenuGrove.dmg.sha256 appcast.xml \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "MenuGrove $GITHUB_REF_NAME" \
             --notes-file release-notes.md

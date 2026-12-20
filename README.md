@@ -5,7 +5,7 @@
 ![macOS 15 及以上](https://img.shields.io/badge/macOS-15%2B-30363d)
 ![支持 Apple Silicon 和 Intel](https://img.shields.io/badge/Apple_Silicon_%2B_Intel-Universal-30363d)
 
-[下载安装](#下载安装) · [首次打开与常见问题](#首次打开与常见问题) · [配置 Codex](#用-menugrove-启动-codex) · [观看 9 秒演示](docs/media/demo.mp4) · [从源码构建](#从源码构建)
+[下载安装](#下载安装) · [应用内更新](#应用内更新) · [首次打开与常见问题](#首次打开与常见问题) · [配置 Codex](#用-menugrove-启动-codex) · [观看 9 秒演示](docs/media/demo.mp4) · [从源码构建](#从源码构建)
 
 > 当前安装包采用临时签名，未使用 Apple Developer ID 签名，也未经过 Apple 公证。首次打开前请阅读下方安全提示。
 
@@ -42,6 +42,16 @@ shasum -a 256 -c MenuGrove.dmg.sha256
 出现 `MenuGrove.dmg: OK` 说明文件与该版本的校验值一致。校验和不能替代开发者签名和公证。
 
 </details>
+
+### 应用内更新
+
+**从 v0.1.0 升级** 请先退出旧版，下载上方 DMG，替换原位置的 MenuGrove 并重新打开。原来的应用列表和代理设置会保留。首次升级需要手动安装，之后可以在应用内完成。
+
+- 点击菜单栏指标，打开右上角的管理窗口。左下角显示当前版本和「检查更新」。建议从可写的「应用程序」目录运行，避免直接在 DMG 中更新。
+- 从 v0.2.0 开始，启动后由 [Sparkle](https://sparkle-project.org/) 安排检查，默认约每 24 小时访问一次 GitHub Releases。取消「自动检查」后可随时手动检查。
+- 后台发现新版时，留意菜单栏指标旁的圆点和管理窗口的「查看更新」。阅读更新说明后，可稍后提醒，或确认下载、安装并重启 MenuGrove。无需重启正在使用的 Codex。
+- 如果无法检查，先确认网络可以访问 GitHub Releases。若提示签名无效，请停止更新，不要绕过验证。安装失败时可退出 MenuGrove，从 [Releases](https://github.com/ElvesYuki/menugrove/releases) 重新安装已验证的版本。
+- 应用内更新使用 Ed25519 签名验证清单和安装包，清单绑定 MenuGrove 的应用标识。首次下载 DMG 时仍应注意以下 macOS 安全提示。
 
 ### 首次打开与常见问题
 
@@ -181,9 +191,11 @@ open .build/MenuGrove.app
 
 ### 打包与发布（维护者）
 
-运行 `./scripts/package-dmg.sh v0.1.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
+运行 `./scripts/package-dmg.sh v0.2.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
 
-发布新版本前，更新 [发布说明](scripts/release-notes.md) 并将改动合入 `main`。在已同步的 `main` 上创建并推送一个未使用的版本标签（例如 `git tag v0.1.1` 和 `git push origin v0.1.1`）。推送标签会触发[自动发布工作流](.github/workflows/release.yml)，测试和安装包检查通过后将公开发布。不要移动已发布的标签。
+发布新版本前，更新 [发布说明](scripts/release-notes.md) 并将改动合入 `main`。在已同步的 `main` 上创建并推送一个未使用的版本标签（例如 `git tag v0.2.1` 和 `git push origin v0.2.1`）。推送标签会触发[自动发布工作流](.github/workflows/release.yml)，测试和安装包检查通过后将公开发布。不要移动已发布的标签。
+
+SwiftPM 首次构建会下载固定版本的 Sparkle 并核对 SHA-256。发布时，独立签名作业使用 GitHub Actions Secret `MENUGROVE_ED25519_KEY` 和官方工具，从 DMG 与同一份发布说明生成签名的 `appcast.xml`。版本号须递增，构建号沿用旧版之后的序列，例如 0.2.0 对应 4.2.0。请保护签名私钥和工作流写入权限，禁止将私钥提交到仓库。丢失密钥时须停止自动发布，通过可验证渠道手动安装带新公钥的版本。
 
 ## 配置与恢复
 

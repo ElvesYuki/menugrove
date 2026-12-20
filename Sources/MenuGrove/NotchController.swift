@@ -216,7 +216,11 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         status.button?.target = self
         status.button?.action = #selector(toggle)
         status.button?.sendAction(on: .leftMouseDown)
-        subscription = meter.$image.sink { [weak status] image in
+        Updates.shared.start()
+        subscription = meter.$image.combineLatest(Updates.shared.$available).sink { [weak status] image, version in
+            status?.button?.title = version == nil ? "" : "•"
+            status?.button?.imagePosition = version == nil ? .imageOnly : .imageLeft
+            status?.button?.toolTip = version.map { "MenuGrove 新版 " + $0 + "，在管理窗口查看更新" }
             status?.button?.image = image
             status?.button?.setAccessibilityLabel(image.accessibilityDescription)
         }

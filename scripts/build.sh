@@ -4,8 +4,13 @@ cd "$(dirname "$0")/.."
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-version="${MENUGROVE_VERSION:-0.1.0}"
+version="${MENUGROVE_VERSION:-0.2.0}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version" >&2; exit 1; }
+# Legacy builds used CFBundleVersion 3. Keep the comparison numeric and monotonic.
+[[ "$version" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || exit 1
+build_version="$((4 + ${version%%.*})).${version#*.}"
+public_key="$(cat scripts/update-public-key.txt)"
+[[ "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]] || exit 1
 case "${1:-}" in
     --universal)
         mkdir -p .build/release-package
@@ -21,6 +26,7 @@ case "${1:-}" in
         lipo -create "${binaries[@]}" -output "$app/Contents/MacOS/MenuGrove"
         ;;
     "")
+        scratch="$PWD/.build"
         swift build -c release -j 3
         bin="$(swift build -c release --show-bin-path)"
         app="$PWD/.build/MenuGrove.app"
@@ -29,7 +35,11 @@ case "${1:-}" in
         ;;
     *) echo "Usage: $0 [--universal]" >&2; exit 1 ;;
 esac
-mkdir -p "$app/Contents/Resources"
+mkdir -p "$app/Contents/Resources" "$app/Contents/Frameworks"
+sdk="$scratch/artifacts/menugrove/Sparkle"
+framework="$sdk/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+ditto "$framework" "$app/Contents/Frameworks/Sparkle.framework"
+cp "$sdk/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 iconset="$PWD/.build/AppIcon.iconset"
 swiftc scripts/AppIcon.swift Sources/MenuGrove/GroveMark.swift -o "$PWD/.build/render-icon"
 "$PWD/.build/render-icon" "$iconset"
@@ -41,14 +51,25 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>MenuGrove</string>
 <key>CFBundleExecutable</key><string>MenuGrove</string>
 <key>CFBundleIconFile</key><string>AppIcon.icns</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleVersion</key><string>$build_version</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>SUFeedURL</key><string>https://github.com/ElvesYuki/menugrove/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>$public_key</string>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUScheduledCheckInterval</key><integer>86400</integer>
+<key>SUAllowsAutomaticUpdates</key><false/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
+<key>SUAllowsKeyRotationBeforeExtraction</key><false/>
+<key>SUAllowsPackageUpdates</key><false/>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 echo "$app"

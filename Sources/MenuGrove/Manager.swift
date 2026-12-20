@@ -13,6 +13,7 @@ struct Manager: View {
                 navigation("应用", "square.grid.2x2.fill", false)
                 navigation("代理", "network", true)
                 Spacer()
+                UpdateControls()
                 LoginItem().padding(.bottom, 22)
             }.frame(width: 92).padding(.top, 44)
             VStack(alignment: .leading, spacing: 16) {

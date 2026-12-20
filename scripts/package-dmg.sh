@@ -27,6 +27,8 @@ test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.pl
 archs="$(lipo -archs "$binary")"
 echo "$archs"
 [[ "$archs" == "arm64 x86_64" || "$archs" == "x86_64 arm64" ]]
-codesign --verify --all-architectures --strict --verbose "$bundle"
+test -x "$bundle/Contents/Frameworks/Sparkle.framework/Sparkle"
+test "$(plutil -extract SUPublicEDKey raw "$bundle/Contents/Info.plist")" = "$(cat scripts/update-public-key.txt)"
+codesign --verify --deep --all-architectures --strict --verbose "$bundle"
 cmp "$app/Contents/MacOS/MenuGrove" "$binary"
 (cd "$out" && shasum -a 256 MenuGrove.dmg > MenuGrove.dmg.sha256 && shasum -a 256 -c MenuGrove.dmg.sha256)
