@@ -25,7 +25,7 @@
 
 **macOS 15 及以上 · Universal 通用版**。同一个安装包内含 Apple Silicon（arm64）和 Intel（x86_64）两个原生版本。macOS 会自动选择适合这台 Mac 的版本，无需手动选择芯片或安装 Xcode。
 
-1. 下载 [MenuGrove 通用版（Universal DMG）](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)。在 [Releases](https://github.com/ElvesYuki/menugrove/releases/latest) 页面手动下载时，选择 Assets 中名称含 `Universal` 的 DMG，例如 `MenuGrove-v0.8.0-Universal.dmg`。下载后文件名为 `MenuGrove.dmg`。`Source code` 是给开发者的源码。
+1. 下载 [MenuGrove 通用版（Universal DMG）](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)。在 [Releases](https://github.com/ElvesYuki/menugrove/releases/latest) 页面手动下载时，选择 Assets 中名称含 `Universal` 的 DMG，例如 `MenuGrove-v0.9.0-Universal.dmg`。下载后文件名为 `MenuGrove.dmg`。`Source code` 是给开发者的源码。
 2. 打开磁盘映像，把 **MenuGrove** 拖到 **Applications（应用程序）**。更新前先从 MenuGrove 面板右上角退出旧版，再替换原位置的应用，避免保留两个副本。
 3. 推出磁盘映像，从「应用程序」打开 MenuGrove。在屏幕顶部点击 CPU、内存和网速数字即可展开面板。
 
@@ -218,7 +218,7 @@ MenuGrove 不修改系统 DNS、TUN、全局环境、壁纸或目标应用文件
 
 ## 菜单栏指标
 
-v0.9.0 开发版在面板或管理窗口打开时约每秒采样一次，收起并关闭管理窗口后约每两秒一次。此前版本约每秒采样一次。菜单栏数据反映整台 Mac 的负载和网速，不能用来判断某个应用是否走了代理。
+v0.9.0 在面板或管理窗口打开时约每秒采样一次，收起并关闭管理窗口后约每两秒一次。此前版本约每秒采样一次。菜单栏数据反映整台 Mac 的负载和网速，不能用来判断某个应用是否走了代理。
 
 - **CPU** 显示处理器使用率。
 - **MEM** 估算物理内存占用，按内部页减去可清除页，再加有线页和压缩器占用计算。
@@ -237,7 +237,7 @@ v0.9.0 开发版在面板或管理窗口打开时约每秒采样一次，收起�
 
 点击面板右上角的调节按钮，在管理窗口选择「个性化」。
 
-- **显示语言（v0.9.0 开发版）** 默认跟随系统，也可选择简体中文、繁體中文、English 或日本語。退出并重新打开 MenuGrove 后生效，无需重启 Codex。系统对话框及更新器可能沿用系统语言。
+- **显示语言（v0.9.0）** 默认跟随系统，也可选择简体中文、繁體中文、English 或日本語。退出并重新打开 MenuGrove 后生效，无需重启 Codex。系统对话框及更新器可能沿用系统语言。
 - **快捷键** 默认关闭。开启后用 ⌥⌘G 展开或收起面板，也可以选择其他修饰键组合与 A–Z 键位。若提示占用，换一个组合或在释放冲突后点击「重试」。
 - **键盘操作** 展开面板后直接输入应用名，按 ↑ 或 ↓ 循环选择，按回车打开当前项，未选择时打开第一个匹配项。Esc 收起面板。输入法正在组字时优先处理候选词。
 - **置顶与排序** 右键应用选择「置顶到面板」或「取消置顶」。把一行拖到同组另一行上可调整顺序。置顶组与普通组分开排序，搜索时隐藏的应用保持原位。
@@ -257,15 +257,15 @@ swift test -j 3
 open .build/MenuGrove.app
 ```
 
-开发分支可用 `MENUGROVE_VERSION=0.9.0 ./scripts/build.sh` 构建体验版。请从生成的应用包启动以加载完整的语言资源。构建脚本生成本机临时签名的应用包，不会自动安装或公证。要保留应用，可以把 `.build/MenuGrove.app` 复制到 `~/Applications`。
+请从生成的应用包启动以加载完整的语言资源。构建脚本生成本机临时签名的应用包，不会自动安装或公证。要保留应用，可以把 `.build/MenuGrove.app` 复制到 `~/Applications`。
 
 ### 打包与发布（维护者）
 
-运行 `./scripts/package-dmg.sh v0.8.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
+运行 `./scripts/package-dmg.sh v0.9.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
 
 发布新版本前，更新 [发布说明](scripts/release-notes.md) 并将改动合入 `main`。在已同步的 `main` 上创建并推送一个未使用的版本标签（例如 `git tag v0.8.1` 和 `git push origin v0.8.1`）。推送标签会触发[自动发布工作流](.github/workflows/release.yml)，测试和安装包检查通过后将公开发布。不要移动已发布的标签。
 
-SwiftPM 首次构建会下载固定版本的 Sparkle 并核对 SHA-256。发布时，独立签名作业使用 GitHub Actions Secret `MENUGROVE_ED25519_KEY` 和官方工具，从 DMG 与同一份发布说明生成签名的 `appcast.xml`。版本号须递增，从 0.8.0 起构建号的首段为主版本加 9，例如 0.8.0 正式版对应 9.8.0，高于体验版的 8.8.0。请保护签名私钥和工作流写入权限，禁止将私钥提交到仓库。丢失密钥时须停止自动发布，通过可验证渠道手动安装带新公钥的版本。
+SwiftPM 首次构建会下载固定版本的 Sparkle 并核对 SHA-256。发布时，独立签名作业使用 GitHub Actions Secret `MENUGROVE_ED25519_KEY` 和官方工具，从 DMG 与同一份发布说明生成签名的 `appcast.xml`。版本号须递增，从 0.9.0 起构建号的首段为主版本加 10，例如 0.9.0 正式版对应 10.9.0，高于体验版的 9.9.0。请保护签名私钥和工作流写入权限，禁止将私钥提交到仓库。丢失密钥时须停止自动发布，通过可验证渠道手动安装带新公钥的版本。
 
 ## 配置与恢复
 
