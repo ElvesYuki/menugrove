@@ -5,15 +5,16 @@ struct Manager: View {
     @EnvironmentObject var model: Launcher
     @State private var targeted = false
     private var proxyTab: Bool { model.managerPage == .proxy }
-    private var showingOverlay: Bool { model.managerPage == .monitor || model.managerPage == .appearance }
+    private var showingOverlay: Bool { !proxyTab && model.managerPage != .apps }
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(spacing: 20) {
+            VStack(spacing: 12) {
                 GroveMark().frame(width: 46, height: 46).padding(.bottom, 12)
                 navigation("应用", "square.grid.2x2.fill", .apps)
                 navigation("代理", "network", .proxy)
                 navigation("监控", "chart.xyaxis.line", .monitor)
+                navigation("网络", "waveform.path.ecg", .network)
                 navigation("个性化", "paintpalette", .appearance)
                     .overlay(alignment: .topTrailing) {
                         if model.shortcutError != nil || model.displayError != nil {
@@ -35,6 +36,7 @@ struct Manager: View {
                 }.disabled(showingOverlay).opacity(showingOverlay ? 0 : 1).accessibilityHidden(showingOverlay).allowsHitTesting(!showingOverlay)
                 .overlay {
                     if model.managerPage == .monitor { MonitorView(state: model.monitor).disabled(model.needsRecovery) }
+                    if model.managerPage == .network { NetworkView(center: model.network).disabled(model.needsRecovery) }
                     if model.managerPage == .appearance { Personalization() }
                 }
                 Feedback()

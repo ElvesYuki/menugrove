@@ -2,7 +2,7 @@ import Charts
 import GroveCore
 import SwiftUI
 
-enum ManagerPage { case apps, proxy, monitor, appearance }
+enum ManagerPage { case apps, proxy, monitor, network, appearance }
 
 private enum Ranking: String, CaseIterable {
     case rate = "网速", volume = "今日流量", cpu = "CPU", memory = "内存"

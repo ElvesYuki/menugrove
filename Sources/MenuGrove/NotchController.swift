@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import UserNotifications
 import GroveCore
 
 private final class NotchWindow: NSPanel {
@@ -208,6 +209,7 @@ private struct NotchContent: View {
 final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let launcher = Launcher()
     private let hotKey = PanelHotKey()
+    private let notificationDelegate = HealthNotificationDelegate()
     private lazy var health = NetworkHealth(launcher)
     private lazy var meter = SystemMeter(launcher: launcher)
     private var subscription: AnyCancellable?
@@ -221,6 +223,7 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         hotKey.stop()
+        launcher.network.pause()
         launcher.monitor.flush()
     }
 
@@ -234,6 +237,9 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         launcher.registerShortcut = { [weak self] in self?.hotKey.register($0) ?? false }
         launcher.applyShortcut()
         Updates.shared.start()
+        if Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil {
+            UNUserNotificationCenter.current().delegate = notificationDelegate
+        }
         health.start()
         let warning = launcher.$offline.combineLatest(launcher.$reachable)
             .map { offline, port -> String? in
@@ -427,4 +433,13 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) { launcher.inspector = nil; manager = nil }
+}
+
+
+// Keep explicitly enabled reminders visible while the manager is frontmost.
+private final class HealthNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
 }
