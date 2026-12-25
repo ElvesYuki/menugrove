@@ -17,7 +17,7 @@ package enum ExitRoute: Hashable, Sendable {
 
     package var title: String {
         switch self {
-        case .direct: "直连"
+        case .direct: L("直连")
         case .node(let name): name
         }
     }

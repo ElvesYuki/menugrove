@@ -21,8 +21,24 @@ extension Policy {
 
 struct Icon: View {
     let entry: Entry
+    private static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 48
+        return cache
+    }()
+
+    static func invalidate() { cache.removeAllObjects() }
+
+    private var icon: NSImage {
+        let path = entry.url?.path ?? entry.path
+        if let image = Self.cache.object(forKey: path as NSString) { return image }
+        let image = NSWorkspace.shared.icon(forFile: path)
+        Self.cache.setObject(image, forKey: path as NSString)
+        return image
+    }
+
     var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: entry.url?.path ?? entry.path))
+        Image(nsImage: icon)
             .resizable().frame(width: 36, height: 36).accessibilityHidden(true)
     }
 }
@@ -37,11 +53,11 @@ struct Feedback: View {
                 HStack {
                     if model.needsRecovery {
                         if model.hasBackup {
-                            Button("恢复备份") { model.recover(fromBackup: true) }
+                            Button(L("恢复备份")) { model.recover(fromBackup: true) }
                         }
-                        Button("使用默认配置") { model.recover(fromBackup: false) }
+                        Button(L("使用默认配置")) { model.recover(fromBackup: false) }
                     } else {
-                        Button("重试保存") { model.save() }
+                        Button(L("重试保存")) { model.save() }
                     }
                 }.controlSize(.small)
             }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
@@ -52,11 +68,17 @@ struct Feedback: View {
                 Image(systemName: "info.circle")
                 Text(model.message).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("关闭提示", systemImage: "xmark") { model.message = "" }
+                Button(L("关闭提示"), systemImage: "xmark") { model.message = "" }
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
             }.font(.callout).foregroundStyle(.secondary)
         }
     }
+}
+
+private struct LiveSpeed: View {
+    let monitor: MonitorState
+    let id: String
+    var body: some View { AppSpeed(speed: monitor.apps[id]?.speed).fixedSize() }
 }
 
 private struct LaunchRow: View {
@@ -85,7 +107,7 @@ private struct LaunchRow: View {
                         }
                     }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(app.title).font(.headline).lineLimit(1)
+                    Text(app.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     if detailed && running {
                         RouteLabel(id: app.id, entry: app)
                     } else if detailed {
@@ -95,26 +117,28 @@ private struct LaunchRow: View {
                 }
                 Spacer(minLength: 0)
                 if running && detailed {
-                    AppSpeed(speed: model.monitor.apps[app.id]?.speed).fixedSize()
+                    LiveSpeed(monitor: model.monitor, id: app.id)
                 }
                 if model.launchingID == app.id {
                     ProgressView().controlSize(.small)
                 } else {
                     HStack(spacing: 5) {
                         if !narrow { Image(systemName: running ? "macwindow.on.rectangle" : "arrow.up.right") }
-                        Text("打开")
-                    }.fixedSize()
-                        .font(.callout).foregroundStyle(hovered ? Color.grove : .secondary)
+                        Text(L("打开")).lineLimit(1)
+                    }.fixedSize().font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(hovered || selected ? Color.grove : .secondary)
+                        .padding(.vertical, 5).padding(.horizontal, narrow ? 4 : 7)
+                        .background(Color.grove.opacity(hovered || selected ? 0.11 : 0), in: Capsule())
                 }
             }
             .padding(.horizontal, 10).frame(height: detailed ? 58 : 42)
-            .background(Color.grove.opacity(targeted ? 0.25 : selected ? 0.18 : hovered ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 9))
+            .background(Color.grove.opacity(targeted ? 0.25 : selected ? 0.18 : hovered ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(model.launchingID != nil)
         .onHover { hovered = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(pinned ? "已置顶" : "")
+        .accessibilityHint(pinned ? L("已置顶") : "")
         .draggable(navigation.payload(for: app.id)) { Icon(entry: app) }
         .dropDestination(for: String.self) { items, _ in
             guard items.count == 1, let payload = items.first else { return false }
@@ -157,9 +181,9 @@ struct Panel: View {
                 Text("MenuGrove").font(.system(size: 17, weight: .bold, design: .rounded))
                 Spacer()
                 HStack(spacing: 2) {
-                    headerButton("添加应用…", "plus") { model.choose() }.disabled(model.needsRecovery)
-                    headerButton("管理应用与代理", "slider.horizontal.3", action: manage)
-                    headerButton("退出 MenuGrove", "power") { NSApp.terminate(nil) }
+                    headerButton(L("添加应用…"), "plus") { model.choose() }.disabled(model.needsRecovery)
+                    headerButton(L("管理应用与代理"), "slider.horizontal.3", action: manage)
+                    headerButton(L("退出 MenuGrove"), "power") { NSApp.terminate(nil) }
                 }
             }.frame(height: 28).padding(16)
             if detailed {
@@ -168,7 +192,7 @@ struct Panel: View {
             } else {
                 HStack(spacing: 7) {
                     Circle().fill(model.reachable == true && !model.offline ? Color.grove : .orange).frame(width: 7, height: 7)
-                    Text(model.offline ? "网络不可用" : model.reachable == true ? "全局端口可达" : model.reachable == false ? "全局代理不可用" : "正在检测")
+                    Text(model.offline ? L("网络不可用") : model.reachable == true ? L("全局端口可达") : model.reachable == false ? L("全局代理不可用") : L("正在检测"))
                     Spacer()
                     Text(model.resolved?.address ?? "").monospacedDigit().lineLimit(1).truncationMode(.middle)
                 }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.bottom, 12)
@@ -176,14 +200,17 @@ struct Panel: View {
 
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("搜索应用", text: $navigation.query).textFieldStyle(.plain).focused($searching)
+                TextField(L("搜索应用"), text: $navigation.query).textFieldStyle(.plain).focused($searching)
                     .onSubmit { if !model.needsRecovery, let target = navigation.target(model) { launch(target) } }
                 if !query.isEmpty {
-                    Button("清空搜索", systemImage: "xmark.circle.fill") { navigation.query = ""; searching = true }
+                    Button(L("清空搜索"), systemImage: "xmark.circle.fill") { navigation.query = ""; searching = true }
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 }
-            }.disabled(model.needsRecovery).padding(11).background(Color.surface, in: Capsule())
-                .padding(.horizontal, 14)
+            }.disabled(model.needsRecovery).padding(.horizontal, 13).frame(height: 38)
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(searching && !query.isEmpty ? Color.grove.opacity(0.55) : Color.white.opacity(0.06)) }
+                .padding(.horizontal, 12)
 
             if model.needsRecovery {
                 Color.clear.frame(height: 12)
@@ -191,11 +218,11 @@ struct Panel: View {
                 VStack(spacing: 9) {
                     Image(systemName: query.isEmpty ? "square.grid.2x2" : "magnifyingglass")
                         .font(.title).foregroundStyle(.secondary)
-                    Text(query.isEmpty ? "添加第一个应用" : "没有匹配的应用").font(.headline)
+                    Text(query.isEmpty ? L("添加第一个应用") : L("没有匹配的应用")).font(.headline)
                     if query.isEmpty {
-                        Button("选择应用…") { model.choose() }
+                        Button(L("选择应用…")) { model.choose() }
                     } else {
-                        Button("清空搜索") { navigation.query = ""; searching = true }.buttonStyle(.link)
+                        Button(L("清空搜索")) { navigation.query = ""; searching = true }.buttonStyle(.link)
                     }
                 }.frame(height: 132)
             } else {
@@ -216,7 +243,7 @@ struct Panel: View {
                             if let id = apps.first?.id { reader.scrollTo(id, anchor: .top) }
                         }
                 }
-                .padding(5).background(Color.surface, in: RoundedRectangle(cornerRadius: 18)).padding(12)
+                .padding(5).groveSurface().padding(12)
             }
             MonitorFooter(state: model.monitor) {
                 model.managerPage = .monitor

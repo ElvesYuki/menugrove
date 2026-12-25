@@ -1,5 +1,7 @@
 # MenuGrove
 
+简体中文 · [English](README.en.md)
+
 [![下载 macOS 通用版 DMG](https://img.shields.io/badge/下载_MenuGrove-Universal_DMG-137C68?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)
 [![最新版本](https://img.shields.io/github/v/release/ElvesYuki/menugrove?label=Release)](https://github.com/ElvesYuki/menugrove/releases/latest)
 ![macOS 15 及以上](https://img.shields.io/badge/macOS-15%2B-30363d)
@@ -216,7 +218,7 @@ MenuGrove 不修改系统 DNS、TUN、全局环境、壁纸或目标应用文件
 
 ## 菜单栏指标
 
-菜单栏数据每秒更新，反映整台 Mac 的负载和网速，不能用来判断某个应用是否走了代理。
+v0.9.0 开发版在面板或管理窗口打开时约每秒采样一次，收起并关闭管理窗口后约每两秒一次。此前版本约每秒采样一次。菜单栏数据反映整台 Mac 的负载和网速，不能用来判断某个应用是否走了代理。
 
 - **CPU** 显示处理器使用率。
 - **MEM** 估算物理内存占用，按内部页减去可清除页，再加有线页和压缩器占用计算。
@@ -235,6 +237,7 @@ MenuGrove 不修改系统 DNS、TUN、全局环境、壁纸或目标应用文件
 
 点击面板右上角的调节按钮，在管理窗口选择「个性化」。
 
+- **显示语言（v0.9.0 开发版）** 默认跟随系统，也可选择简体中文、繁體中文、English 或日本語。退出并重新打开 MenuGrove 后生效，无需重启 Codex。系统对话框及更新器可能沿用系统语言。
 - **快捷键** 默认关闭。开启后用 ⌥⌘G 展开或收起面板，也可以选择其他修饰键组合与 A–Z 键位。若提示占用，换一个组合或在释放冲突后点击「重试」。
 - **键盘操作** 展开面板后直接输入应用名，按 ↑ 或 ↓ 循环选择，按回车打开当前项，未选择时打开第一个匹配项。Esc 收起面板。输入法正在组字时优先处理候选词。
 - **置顶与排序** 右键应用选择「置顶到面板」或「取消置顶」。把一行拖到同组另一行上可调整顺序。置顶组与普通组分开排序，搜索时隐藏的应用保持原位。
@@ -254,7 +257,7 @@ swift test -j 3
 open .build/MenuGrove.app
 ```
 
-构建脚本生成本机临时签名的应用包，不会自动安装或公证。要保留应用，可以把 `.build/MenuGrove.app` 复制到 `~/Applications`。
+开发分支可用 `MENUGROVE_VERSION=0.9.0 ./scripts/build.sh` 构建体验版。请从生成的应用包启动以加载完整的语言资源。构建脚本生成本机临时签名的应用包，不会自动安装或公证。要保留应用，可以把 `.build/MenuGrove.app` 复制到 `~/Applications`。
 
 ### 打包与发布（维护者）
 

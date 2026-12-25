@@ -14,10 +14,10 @@ struct PresetManager: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("代理预设").font(.title2.bold())
+                Text(L("代理预设")).font(.title2.bold())
                 Spacer()
                 if draft == nil {
-                    Button("新建预设", systemImage: "plus") {
+                    Button(L("新建预设"), systemImage: "plus") {
                         var endpoint = Endpoint()
                         endpoint.bypass = ""
                         draft = ProxyPreset(name: "", endpoint: endpoint)
@@ -27,19 +27,19 @@ struct PresetManager: View {
             if let current = draft {
                 let preset = Binding(get: { draft ?? current }, set: { draft = $0 })
                 VStack(alignment: .leading, spacing: 12) {
-                    TextField("预设名称，例如家庭或办公室", text: preset.name).textFieldStyle(.roundedBorder)
+                    TextField(L("预设名称，例如家庭或办公室"), text: preset.name).textFieldStyle(.roundedBorder)
                     EndpointFields(endpoint: preset.endpoint)
                     if duplicate(current) || !current.valid {
-                        Text("名称需唯一，限 1–40 个字符，首尾不能有空格。").font(.caption).foregroundStyle(.secondary)
+                        Text(L("名称需唯一，限 1–40 个字符，首尾不能有空格。")).font(.caption).foregroundStyle(.secondary)
                     }
                     if model.prefs.usesPreset(current.id) {
-                        Text("使用该预设的应用下次启动时将采用新设置。").foregroundStyle(.secondary)
+                        Text(L("使用该预设的应用下次启动时将采用新设置。")).foregroundStyle(.secondary)
                     }
                 }.padding(18).background(Color.surface, in: RoundedRectangle(cornerRadius: 16))
                 HStack {
                     Spacer()
-                    Button("取消") { draft = nil }.keyboardShortcut(.cancelAction)
-                    Button("保存预设") {
+                    Button(L("取消")) { draft = nil }.keyboardShortcut(.cancelAction)
+                    Button(L("保存预设")) {
                         if let i = model.prefs.presets.firstIndex(where: { $0.id == current.id }) {
                             model.prefs.presets[i] = current
                         } else { model.prefs.presets.append(current) }
@@ -60,33 +60,33 @@ struct PresetManager: View {
                                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                 }.lineLimit(1)
                                 Spacer()
-                                Text("\(users.count) 个应用").font(.caption)
+                                Text(L("{0} 个应用", users.count)).font(.caption)
                                     .help(users.map(\.title).joined(separator: "、"))
-                                Button("编辑") { draft = preset }
-                                Button("删除", systemImage: "trash") { deleting = preset }
+                                Button(L("编辑")) { draft = preset }
+                                Button(L("删除"), systemImage: "trash") { deleting = preset }
                                     .labelStyle(.iconOnly).disabled(!users.isEmpty)
-                                    .help(users.isEmpty ? "删除预设" : "请先解除所有应用的关联")
+                                    .help(users.isEmpty ? L("删除预设") : L("请先解除所有应用的关联"))
                             }.padding(12).background(Color.surface, in: RoundedRectangle(cornerRadius: 12))
                         }
                     }
                 }.frame(height: 230).overlay {
                     if model.prefs.presets.isEmpty {
-                        ContentUnavailableView("还没有预设", systemImage: "network",
-                            description: Text("保存一个地址，供多个应用共用。"))
+                        ContentUnavailableView(L("还没有预设"), systemImage: "network",
+                            description: Text(L("保存一个地址，供多个应用共用。")))
                     }
                 }
                 HStack {
-                    Text("在应用的「编辑代理」中选择预设。").foregroundStyle(.secondary)
+                    Text(L("在应用的「编辑代理」中选择预设。")).foregroundStyle(.secondary)
                     Spacer()
-                    Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(L("完成")) { dismiss() }.keyboardShortcut(.cancelAction)
                 }
             }
             Feedback()
         }.padding(22).frame(width: 490).background(Color.paper).tint(Color.grove)
-        .alert("删除预设？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+        .alert(L("删除预设？"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                presenting: deleting) { preset in
-            Button("取消", role: .cancel) {}
-            Button("删除", role: .destructive) {
+            Button(L("取消"), role: .cancel) {}
+            Button(L("删除"), role: .destructive) {
                 guard !model.prefs.usesPreset(preset.id) else { return }
                 model.prefs.presets.removeAll { $0.id == preset.id }
             }

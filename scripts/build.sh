@@ -42,6 +42,10 @@ case "${1:-}" in
     *) echo "Usage: $0 [--universal]" >&2; exit 1 ;;
 esac
 mkdir -p "$app/Contents/Resources" "$app/Contents/Frameworks"
+xcrun xcstringstool compile Resources/Localizable.xcstrings --output-directory "$app/Contents/Resources" --serialization-format binary
+for language in zh-Hans zh-Hant en ja; do
+    test -s "$app/Contents/Resources/$language.lproj/Localizable.strings"
+done
 sdk="$scratch/artifacts/menugrove/Sparkle"
 framework="$sdk/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
 ditto "$framework" "$app/Contents/Frameworks/Sparkle.framework"
@@ -53,6 +57,7 @@ iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
 <key>CFBundleIdentifier</key><string>io.github.elvesyuki.MenuGrove</string>
 <key>CFBundleName</key><string>MenuGrove</string>
 <key>CFBundleExecutable</key><string>MenuGrove</string>

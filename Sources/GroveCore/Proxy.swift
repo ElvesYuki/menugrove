@@ -5,11 +5,11 @@ public enum ProxySource: String, Codable, CaseIterable, Sendable {
     case automatic, system, file, manual, controller
     public var label: String {
         switch self {
-        case .automatic: "自动检测"
-        case .system: "系统代理"
-        case .file: "导入配置文件"
-        case .manual: "手动配置"
-        case .controller: "兼容 API"
+        case .automatic: L("自动检测")
+        case .system: L("系统代理")
+        case .file: L("导入配置文件")
+        case .manual: L("手动配置")
+        case .controller: L("兼容 API")
         }
     }
 }
@@ -17,10 +17,10 @@ public enum Bypass: String, Codable, CaseIterable, Sendable {
     case service, local, lan, custom
     public var label: String {
         switch self {
-        case .service: "交由代理服务处理"
-        case .local: "仅本机"
-        case .lan: "本机和局域网"
-        case .custom: "自定义"
+        case .service: L("交由代理服务处理")
+        case .local: L("仅本机")
+        case .lan: L("本机和局域网")
+        case .custom: L("自定义")
         }
     }
 }

@@ -51,8 +51,8 @@ struct ProbeResult: Sendable {
             do {
                 api = try await ProxyService.controller(port: settings.controllerPort, token: token)
                 if let mode = api?.mode { source += " · " + mode.prefix(32) }
-                if api?.endpoint == nil { source = "API 未返回可用的代理端口" }
-            } catch { source = "无法读取 API，请检查端口和密钥" }
+                if api?.endpoint == nil { source = L("API 未返回可用的代理端口") }
+            } catch { source = L("无法读取 API，请检查端口和密钥") }
         }
         let system = settings.source == .system || settings.source == .automatic ? ProxyService.system() : nil
         if settings.source == .automatic, system == nil {
@@ -66,9 +66,9 @@ struct ProbeResult: Sendable {
             return Self(endpoint: match.endpoint, source: match.source, reachable: match.endpoint != nil,
                         confirmed: match.endpoint?.host == "127.0.0.1")
         }
-        if settings.source == .automatic { source = "系统代理" }
+        if settings.source == .automatic { source = L("系统代理") }
         guard let endpoint = settings.resolve(system: system, api: api?.endpoint) else {
-            if settings.source == .system { source = "未发现已启用的静态系统代理" }
+            if settings.source == .system { source = L("未发现已启用的静态系统代理") }
             return Self(endpoint: nil, source: source, reachable: false, confirmed: false)
         }
         let reachable = await checkPort(endpoint)

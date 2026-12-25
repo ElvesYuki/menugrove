@@ -11,15 +11,15 @@ private enum Ranking: String, CaseIterable {
 private func volume(_ bytes: UInt64?) -> String {
     guard let bytes else { return "—" }
     if bytes == 0 { return "0 B" }
-    return ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .decimal)
+    return Int64(clamping: bytes).formatted(.byteCount(style: .decimal).locale(AppLanguage.locale))
 }
 
 private func rate(_ bytes: UInt64?) -> String {
-    bytes.map(Traffic.format) ?? "—"
+    bytes.map(Traffic.displayRate) ?? "—"
 }
 
 private func cpuLabel(_ value: Double?) -> String {
-    value.map { String(format: "%.1f%%", $0) } ?? "—"
+    value.map { String(format: "%.1f%%", locale: AppLanguage.locale, $0) } ?? "—"
 }
 
 struct AppSpeed: View {
@@ -30,7 +30,7 @@ struct AppSpeed: View {
             row("↑", speed?.sent, .secondary)
         }.font(.system(size: 10, weight: .medium, design: .rounded)).monospacedDigit()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("下载 \(rate(speed?.received))，上传 \(rate(speed?.sent))")
+        .accessibilityLabel(L("下载 {0}，上传 {1}", rate(speed?.received), rate(speed?.sent)))
     }
 
     private func row(_ arrow: String, _ bytes: UInt64?, _ color: Color) -> some View {
@@ -52,23 +52,24 @@ struct SpeedChart: View {
     let points: [SpeedPoint]
     var body: some View {
         let end = points.last?.time ?? Date()
+        let time = L("时间"), down = L("下载"), up = L("上传"), direction = L("方向")
         Chart(points) { point in
-            AreaMark(x: .value("时间", point.time), y: .value("下载", Double(point.speed.received)))
+            AreaMark(x: .value(time, point.time), y: .value(down, Double(point.speed.received)))
                 .foregroundStyle(LinearGradient(colors: [Color.grove.opacity(0.23), .clear], startPoint: .top, endPoint: .bottom))
-            LineMark(x: .value("时间", point.time), y: .value("下载", Double(point.speed.received)),
-                     series: .value("方向", "下载")).foregroundStyle(Color.grove)
+            LineMark(x: .value(time, point.time), y: .value(down, Double(point.speed.received)),
+                     series: .value(direction, down)).foregroundStyle(Color.grove)
                 .lineStyle(StrokeStyle(lineWidth: 1.7, lineJoin: .round))
-            LineMark(x: .value("时间", point.time), y: .value("上传", Double(point.speed.sent)),
-                     series: .value("方向", "上传")).foregroundStyle(Color.orange)
+            LineMark(x: .value(time, point.time), y: .value(up, Double(point.speed.sent)),
+                     series: .value(direction, up)).foregroundStyle(Color.orange)
                 .lineStyle(StrokeStyle(lineWidth: 1.5, lineJoin: .round))
         }
         .chartXAxis(.hidden).chartYAxis(.hidden)
         .chartXScale(domain: end.addingTimeInterval(-Double(points.windowSeconds))...end)
         .chartYScale(domain: 0...Double(max(1, points.map { max($0.speed.received, $0.speed.sent) }.max() ?? 0)))
         .overlay {
-            if points.count < 2 { Text("等待采样").font(.caption).foregroundStyle(.secondary) }
+            if points.count < 2 { Text(L("等待采样")).font(.caption).foregroundStyle(.secondary) }
         }
-        .accessibilityLabel("最近 \(points.windowSeconds) 秒收发速度")
+        .accessibilityLabel(L("最近 {0} 秒收发速度", points.windowSeconds))
     }
 }
 
@@ -84,19 +85,19 @@ struct MonitorSummary: View {
             HStack {
                 Text("CPU  " + cpuLabel(app?.cpu))
                 Spacer()
-                Text("内存  " + volume(app?.memory))
+                Text(L("内存  ") + volume(app?.memory))
             }
             HStack {
                 Text("↓ " + rate(app?.speed?.received)).foregroundStyle(Color.grove)
                 Text("↑ " + rate(app?.speed?.sent)).foregroundStyle(.orange)
                 Spacer()
-                Text("近 \(points.windowSeconds) 秒").foregroundStyle(.secondary)
+                Text(L("近 {0} 秒", points.windowSeconds)).foregroundStyle(.secondary)
             }
             SpeedChart(points: points).frame(height: 38)
             HStack {
-                Text("今日下载 " + volume(today?.received))
+                Text(L("今日下载 ") + volume(today?.received))
                 Spacer()
-                Text("今日上传 " + volume(today?.sent))
+                Text(L("今日上传 ") + volume(today?.sent))
             }
         }.font(.callout.monospacedDigit())
     }
@@ -109,14 +110,14 @@ struct MonitorFooter: View {
         Button(action: open) {
             HStack(spacing: 6) {
                 Image(systemName: "chart.xyaxis.line").foregroundStyle(Color.grove)
-                Text("今日流量")
+                Text(L("今日流量"))
                 Text(volume(state.today.system?.traffic.total)).monospacedDigit()
                 Spacer()
-                Text("监控")
+                Text(L("监控"))
                 Image(systemName: "chevron.right")
             }.font(.callout.weight(.medium)).foregroundStyle(.secondary)
                 .padding(.horizontal, 19).padding(.bottom, 12).contentShape(Rectangle())
-        }.buttonStyle(.plain).help("查看整机流量与应用监控")
+        }.buttonStyle(.plain).help(L("查看整机流量与应用监控"))
     }
 }
 
@@ -138,28 +139,28 @@ struct MonitorView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("实时监控").font(.system(size: 19, weight: .bold))
+                Text(L("实时监控")).font(.system(size: 19, weight: .bold))
                 Spacer()
-                Text("整机").foregroundStyle(.secondary)
+                Text(L("整机")).foregroundStyle(.secondary)
                 Text("CPU " + (state.cpu.map { "\($0)%" } ?? "—"))
-                Text("内存 " + (state.memory.map { "\($0)%" } ?? "—"))
+                Text(L("内存 ") + (state.memory.map { "\($0)%" } ?? "—"))
             }.font(.callout.monospacedDigit())
             overview
             HStack {
-                Text("应用排行").font(.headline)
+                Text(L("应用排行")).font(.headline)
                 Spacer()
-                Picker("排序", selection: $order) {
-                    ForEach(Ranking.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                Picker(L("排序"), selection: $order) {
+                    ForEach(Ranking.allCases, id: \.self) { Text(L($0.rawValue)).tag($0) }
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 284)
             }
             VStack(spacing: 6) {
                 HStack {
-                    Text("应用")
+                    Text(L("应用"))
                     Spacer()
-                    Text("下载 / 上传").frame(width: 80)
-                    Text("今日流量").frame(width: 90, alignment: .trailing)
+                    Text(L("下载 / 上传")).frame(width: 80)
+                    Text(L("今日流量")).frame(width: 90, alignment: .trailing)
                     Text("CPU").frame(width: 66, alignment: .trailing)
-                    Text("内存").frame(width: 84, alignment: .trailing)
+                    Text(L("内存")).frame(width: 84, alignment: .trailing)
                 }.font(.caption).foregroundStyle(.secondary)
                 Divider()
                 ScrollView {
@@ -170,12 +171,12 @@ struct MonitorView: View {
                     }
                 }.overlay {
                     if model.prefs.apps.isEmpty {
-                        Text("在「应用」页添加要监控的应用").foregroundStyle(.secondary)
+                        Text(L("在「应用」页添加要监控的应用")).foregroundStyle(.secondary)
                     }
                 }
-            }.padding(14).background(Color.surface, in: RoundedRectangle(cornerRadius: 18))
-            Text(state.saveFailed ? "今日流量暂时无法保存，稍后自动重试。" :
-                 "仅统计运行期间观察到的增量。应用含包内子进程和本机代理连接，不计入整机合计。— 表示暂无数据。")
+            }.padding(14).groveSurface()
+            Text(state.saveFailed ? L("今日流量暂时无法保存，稍后自动重试。") :
+                 L("仅统计运行期间观察到的增量。应用含包内子进程和本机代理连接，不计入整机合计。— 表示暂无数据。"))
                 .foregroundStyle(state.saveFailed ? Color.orange : .secondary).font(.caption)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
@@ -188,17 +189,17 @@ struct MonitorView: View {
                 Text("↓ " + rate(state.speed?.received)).foregroundStyle(Color.grove)
                 Text("↑ " + rate(state.speed?.sent)).foregroundStyle(.orange)
                 Spacer()
-                Text("近 \(state.history.windowSeconds) 秒").font(.caption).foregroundStyle(.secondary)
+                Text(L("近 {0} 秒", state.history.windowSeconds)).font(.caption).foregroundStyle(.secondary)
             }.font(.system(size: 16, weight: .semibold, design: .rounded))
             SpeedChart(points: state.history).frame(height: 74)
             HStack {
-                Text("今日流量").foregroundStyle(.secondary)
+                Text(L("今日流量")).foregroundStyle(.secondary)
                 Text(volume(today?.total)).bold()
                 Spacer()
-                Text("下载 " + volume(today?.received))
-                Text("上传 " + volume(today?.sent))
+                Text(L("下载 ") + volume(today?.received))
+                Text(L("上传 ") + volume(today?.sent))
             }.font(.callout)
-        }.monospacedDigit().padding(16).background(Color.surface, in: RoundedRectangle(cornerRadius: 18))
+        }.monospacedDigit().padding(16).groveSurface()
     }
 
     private func row(_ app: Entry) -> some View {
@@ -213,7 +214,7 @@ struct MonitorView: View {
                 Text(cpuLabel(sample?.cpu)).frame(width: 66, alignment: .trailing)
                 Text(volume(sample?.memory)).frame(width: 84, alignment: .trailing)
             }.font(.callout.monospacedDigit()).frame(height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).help("查看连接和资源用量。CPU 以一个逻辑核心为 100%。")
+        }.buttonStyle(.plain).help(L("查看连接和资源用量。CPU 以一个逻辑核心为 100%。"))
     }
 }
 
@@ -227,7 +228,7 @@ struct PanelTrend: View {
                 Text("↑ " + rate(state.speed?.sent)).foregroundStyle(.orange)
             }.font(.caption.monospacedDigit().weight(.medium)).frame(width: 68, alignment: .leading)
             SpeedChart(points: state.history).frame(height: 26)
-            Text("\(state.history.windowSeconds) 秒").font(.caption2).foregroundStyle(.secondary)
-        }.help("整机网速趋势，绿色为下载，橙色为上传")
+            Text(L("{0} 秒", state.history.windowSeconds)).font(.caption2).foregroundStyle(.secondary)
+        }.help(L("整机网速趋势，绿色为下载，橙色为上传"))
     }
 }

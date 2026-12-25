@@ -7,9 +7,9 @@ struct DiagnosticResult: Equatable {
     let check: DiagnosticCheck
     let sample: HTTPSMeasurement?
     var text: String {
-        guard let sample else { return "未收到有效响应" }
+        guard let sample else { return L("未收到有效响应") }
         let code = sample.status
-        let label = check == .socket ? "Pong" : "状态码 \(code)" + (code >= 400 ? " · 请求被拒或失败" : "")
+        let label = check == .socket ? "Pong" : L("状态码 {0}", code) + (code >= 400 ? L(" · 请求被拒或失败") : "")
         return "\(label) · \(sample.milliseconds) ms"
     }
 }
@@ -27,7 +27,7 @@ final class NetworkCenter {
     private(set) var asleep = false
     private(set) var note = ""
     var selectedID: String? { didSet { if oldValue != selectedID { cancelManual() } } }
-    var pathLabel = "等待检测"
+    var pathLabel = L("等待检测")
 
     private let file: URL
     private var work: Task<Void, Never>?
@@ -243,16 +243,16 @@ final class NetworkCenter {
     }
 
     func advice(_ model: Launcher) -> String {
-        if model.offline { return "系统网络路径不可用，请先检查 Wi-Fi 或网线。" }
-        if selectedID == nil && model.reachable == false { return "请确认代理客户端正在运行，并核对监听端口。" }
-        if results.isEmpty { return "遇到重连时，可先运行独立诊断，再到「事件」对照异常时间。" }
-        if results.allSatisfy({ $0.sample == nil }) { return "三项测试均未收到有效响应，请检查代理协议及上游网络。" }
+        if model.offline { return L("系统网络路径不可用，请先检查 Wi-Fi 或网线。") }
+        if selectedID == nil && model.reachable == false { return L("请确认代理客户端正在运行，并核对监听端口。") }
+        if results.isEmpty { return L("遇到重连时，可先运行独立诊断，再到「事件」对照异常时间。") }
+        if results.allSatisfy({ $0.sample == nil }) { return L("三项测试均未收到有效响应，请检查代理协议及上游网络。") }
         if results.contains(where: { $0.check == .socket && $0.sample == nil }) {
-            return "未收到 Pong，请核对测试站点可用性、WebSocket 支持和分流规则。"
+            return L("未收到 Pong，请核对测试站点可用性、WebSocket 支持和分流规则。")
         }
-        if results.contains(where: { $0.sample == nil }) { return "部分目标未响应，请检查对应站点和分流规则。" }
-        if results.contains(where: { ($0.sample?.status ?? 0) >= 400 }) { return "目标返回错误状态码。请区分站点拒绝与代理连接失败。" }
-        return "三个测试目标均有响应。若应用仍在重连，请对照实际连接与事件时间线。"
+        if results.contains(where: { $0.sample == nil }) { return L("部分目标未响应，请检查对应站点和分流规则。") }
+        if results.contains(where: { ($0.sample?.status ?? 0) >= 400 }) { return L("目标返回错误状态码。请区分站点拒绝与代理连接失败。") }
+        return L("三个测试目标均有响应。若应用仍在重连，请对照实际连接与事件时间线。")
     }
 
     func target(_ model: Launcher) -> Endpoint? {
@@ -267,7 +267,7 @@ final class NetworkCenter {
         guard !running, !model.needsRecovery, !asleep else { return }
         cancel()
         guard !model.offline, let endpoint = target(model), endpoint.valid else {
-            note = "网络或代理地址不可用，请先检查配置。"
+            note = L("网络或代理地址不可用，请先检查配置。")
             return
         }
         let id = serial

@@ -1,3 +1,4 @@
+import GroveCore
 import ServiceManagement
 import SwiftUI
 
@@ -8,23 +9,23 @@ struct LoginItem: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Toggle("登录时启动", isOn: Binding(get: {
+            Toggle(L("登录时启动"), isOn: Binding(get: {
                 status == .enabled || status == .requiresApproval
             }, set: { enabled in update(enabled) }))
                 .toggleStyle(.switch).controlSize(.small).labelsHidden()
-                .accessibilityLabel("登录时启动 MenuGrove")
+                .accessibilityLabel(L("登录时启动 MenuGrove"))
                 .disabled(busy)
-            Text("登录时启动").font(.caption)
+            Text(L("登录时启动")).font(.caption)
             if status == .requiresApproval {
-                Button("前往批准") { SMAppService.openSystemSettingsLoginItems() }
+                Button(L("前往批准")) { SMAppService.openSystemSettingsLoginItems() }
                     .buttonStyle(.link).font(.caption)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             status = SMAppService.mainApp.status
         }
-        .alert("登录项设置失败", isPresented: Binding(get: { !failure.isEmpty }, set: { if !$0 { failure = "" } })) {
-            Button("好", role: .cancel) {}
+        .alert(L("登录项设置失败"), isPresented: Binding(get: { !failure.isEmpty }, set: { if !$0 { failure = "" } })) {
+            Button(L("好"), role: .cancel) {}
         } message: { Text(failure) }
     }
 

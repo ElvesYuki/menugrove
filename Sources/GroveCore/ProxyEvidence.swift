@@ -56,7 +56,7 @@ package struct ExitInfo: Equatable, Sendable {
             return raw
         }
         let parts = [label(value.country), label(value.region)].compactMap { $0 }
-        region = parts.isEmpty ? "地区未知" : parts.joined(separator: " · ")
-        provider = label(value.connection?.isp) ?? "运营商未知"
+        region = parts.isEmpty ? L("地区未知") : parts.joined(separator: " · ")
+        provider = label(value.connection?.isp) ?? L("运营商未知")
     }
 }

@@ -5,9 +5,9 @@ public enum Policy: String, Codable, CaseIterable, Sendable {
     case automatic, required, standard
     public var label: String {
         switch self {
-        case .automatic: return "自动检测"
-        case .required: return "代理必需"
-        case .standard: return "默认启动"
+        case .automatic: return L("自动检测")
+        case .required: return L("代理必需")
+        case .standard: return L("默认启动")
         }
     }
 }

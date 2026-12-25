@@ -31,7 +31,7 @@ final class Launcher: ObservableObject {
                 try FileManager.default.createDirectory(at: displayFile.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try JSONEncoder().encode(options).write(to: displayFile, options: .atomic)
                 displayError = nil
-            } catch { displayError = "个性化设置暂时无法保存。" }
+            } catch { displayError = L("个性化设置暂时无法保存。") }
         }
     }
     @Published var managerPage = ManagerPage.apps
@@ -189,7 +189,7 @@ final class Launcher: ObservableObject {
                 let value = try JSONDecoder().decode(PanelOptions.self, from: Data(contentsOf: displayFile))
                 guard PanelHotKey.letters.contains(value.shortcut.letter) else { throw CocoaError(.fileReadCorruptFile) }
                 _options = Published(initialValue: value)
-            } catch { displayError = "个性化设置无法读取，暂用默认设置。修改后会重新保存。" }
+            } catch { displayError = L("个性化设置无法读取，暂用默认设置。修改后会重新保存。") }
         }
         store = PreferenceStore(directory: directory)
         do {
@@ -197,7 +197,7 @@ final class Launcher: ObservableObject {
                 // Initialize the wrapper directly so opening the app never rotates the backup.
                 _prefs = Published(initialValue: saved)
                 do { try store.ensureBackup() }
-                catch { storageError = "无法创建配置备份：\(error.localizedDescription)" }
+                catch { storageError = L("无法创建配置备份：{0}", error.localizedDescription) }
             } else {
                 let url = URL(fileURLWithPath: "/Applications/ChatGPT.app")
                 if FileManager.default.fileExists(atPath: url.path) { add(url) }
@@ -205,7 +205,7 @@ final class Launcher: ObservableObject {
         } catch {
             needsRecovery = true
             invalidate()
-            storageError = "配置读取失败，已暂停编辑。恢复前会保留原文件。"
+            storageError = L("配置读取失败，已暂停编辑。恢复前会保留原文件。")
         }
         updateTargets()
         if !needsRecovery {
@@ -221,8 +221,11 @@ final class Launcher: ObservableObject {
                     if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                        let id = app.bundleIdentifier, prefs.apps.contains(where: { $0.id == id }) {
                         monitor.processChanged(id)
+                        Icon.invalidate()
+                        objectWillChange.send()
+                    } else if (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == "com.follow.clash" {
+                        objectWillChange.send()
                     }
-                    objectWillChange.send()
                 }
                 .store(in: &observations)
         }
@@ -261,7 +264,7 @@ final class Launcher: ObservableObject {
         resolved = nil
         reachable = nil
         confirmed = false
-        detail = needsRecovery ? "请先恢复配置" : ""
+        detail = needsRecovery ? L("请先恢复配置") : ""
     }
 
     func apply(_ settings: ProxySettings, secret: String) {
@@ -280,12 +283,12 @@ final class Launcher: ObservableObject {
         } catch {
             do {
                 _ = try store.load()
-                storageError = "更改尚未保存：\(error.localizedDescription)"
+                storageError = L("更改尚未保存：{0}", error.localizedDescription)
             } catch {
                 needsRecovery = true
                 token = ""
                 invalidate()
-                storageError = "配置已无法读取，已暂停编辑。恢复会替换未保存的更改，并保留原文件。"
+                storageError = L("配置已无法读取，已暂停编辑。恢复会替换未保存的更改，并保留原文件。")
             }
         }
     }
@@ -301,8 +304,8 @@ final class Launcher: ObservableObject {
         prefs = next
         loading = false
         storageError = nil
-        message = "配置已恢复，运行中的应用未重启。"
-        if next.proxy.source == .controller { message += " 如需密钥请重新填写。" }
+        message = L("配置已恢复，运行中的应用未重启。")
+        if next.proxy.source == .controller { message += L(" 如需密钥请重新填写。") }
         Task { await refresh() }
     }
 
@@ -319,11 +322,11 @@ final class Launcher: ObservableObject {
             retainHistory()
             retainPins()
             storageError = nil
-            message = fromBackup ? "已恢复备份" : "已恢复默认配置"
-            if restored.proxy.source == .controller { message += "，如需密钥请重新填写" }
+            message = fromBackup ? L("已恢复备份") : L("已恢复默认配置")
+            if restored.proxy.source == .controller { message += L("，如需密钥请重新填写") }
             Task { await refresh() }
         } catch {
-            storageError = "恢复失败，已暂停编辑：\(error.localizedDescription)"
+            storageError = L("恢复失败，已暂停编辑：{0}", error.localizedDescription)
         }
     }
 
@@ -331,7 +334,7 @@ final class Launcher: ObservableObject {
         guard !needsRecovery else { return }
         guard url.pathExtension == "app", let app = Bundle(url: url),
               let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier,
-              app.executableURL != nil else { message = "请选择其他有效的 Mac 应用"; return }
+              app.executableURL != nil else { message = L("请选择其他有效的 Mac 应用"); return }
         prefs.add(Entry(id: id, path: url.path))
     }
 
@@ -363,10 +366,10 @@ final class Launcher: ObservableObject {
             lastProbe = .now
             if value.endpoint != nil { _ = listener.record(value.reachable) }
             if value.endpoint != resolved || !value.reachable { resetDiagnostic() }
-            resolved = value.endpoint
-            detail = value.source
-            confirmed = value.confirmed
-            reachable = value.reachable
+            if resolved != value.endpoint { resolved = value.endpoint }
+            if detail != value.source { detail = value.source }
+            if confirmed != value.confirmed { confirmed = value.confirmed }
+            if reachable != value.reachable { reachable = value.reachable }
             network.observe(value.reachable)
         }
         return value.reachable ? value.endpoint : nil
@@ -380,7 +383,7 @@ final class Launcher: ObservableObject {
         guard !needsRecovery, !diagnosing, reachable == true, let endpoint = resolved else { return }
         resetDiagnostic()
         diagnosing = true
-        diagnostic = "正在通过代理连接 chatgpt.com…"
+        diagnostic = L("正在通过代理连接 chatgpt.com…")
         diagnosticTask = Task { [weak self] in
             let result = try? await measure(endpoint)
             guard !Task.isCancelled, let self else { return }
@@ -391,7 +394,7 @@ final class Launcher: ObservableObject {
             if let result {
                 self.diagnostic = "chatgpt.com · \(result.milliseconds) ms · HTTP \(result.status)"
             } else {
-                self.diagnostic = "chatgpt.com 测速失败，请检查代理协议、分流和网络"
+                self.diagnostic = L("chatgpt.com 测速失败，请检查代理协议、分流和网络")
             }
             self.expireDiagnostic()
         }
@@ -429,16 +432,16 @@ final class Launcher: ObservableObject {
     func launch(_ entry: Entry, restart: RestartRequest? = nil, onSuccess: @escaping @MainActor () -> Void) {
         guard !needsRecovery, launchingID == nil, prefs.apps.contains(entry) else { return }
         guard entry.proxy == nil || prefs.target(for: entry, global: nil)?.valid == true else {
-            message = "应用代理配置无效，请先检查预设"
+            message = L("应用代理配置无效，请先检查预设")
             return
         }
         message = ""
         func activate(_ app: NSRunningApplication) {
             if app.isActive || app.activate(options: []) { onSuccess() }
-            else { message = "无法切换到 \(entry.title)，请重试" }
+            else { message = L("无法切换到 {0}，请重试", entry.title) }
         }
         if restart == nil, let app = entry.running { activate(app); return }
-        guard let url = entry.url else { message = "应用已移动，请重新添加"; return }
+        guard let url = entry.url else { message = L("应用已移动，请重新添加"); return }
         let generation = probes.generation
         launchingID = entry.id
         let settings = prefs.proxy
@@ -447,49 +450,49 @@ final class Launcher: ObservableObject {
         Task {
             defer { launchingID = nil }
             guard !needsRecovery, generation == probes.generation else {
-                message = "网络或配置已变化，请重新打开应用"
+                message = L("网络或配置已变化，请重新打开应用")
                 return
             }
             if let restart {
                 guard restart.entry == entry, restart.current(in: self) else {
-                    message = "配置或网络已变化，已取消重启"
+                    message = L("配置或网络已变化，已取消重启")
                     return
                 }
                 let preflight = await checkedEndpoint(for: entry)
                 if entry.policy == .required && preflight == nil {
-                    message = "必需的代理不可用，未退出应用"
+                    message = L("必需的代理不可用，未退出应用")
                     return
                 }
                 guard await restart.quit(in: self) else {
-                    message = "退出被取消、超时或配置变化，已停止重启"
+                    message = L("退出被取消、超时或配置变化，已停止重启")
                     return
                 }
                 guard restart.current(in: self), entry.running == nil else {
-                    message = "应用状态或配置已变化，已停止重启"
+                    message = L("应用状态或配置已变化，已停止重启")
                     return
                 }
             }
             let endpoint = await checkedEndpoint(for: entry)
             guard !needsRecovery, generation == probes.generation else {
-                message = "网络或配置已变化，请重新打开应用"
+                message = L("网络或配置已变化，请重新打开应用")
                 return
             }
             guard prefs.proxy == settings, token == secret,
                   prefs.apps.contains(entry), prefs.target(for: entry, global: nil) == fixed, entry.url == url else {
-                message = "配置已变化，请重新启动"
+                message = L("配置已变化，请重新启动")
                 return
             }
             if let restart, !restart.current(in: self) {
-                message = "代理地址发生变化，已停止重启，请确认后重新打开"
+                message = L("代理地址发生变化，已停止重启，请确认后重新打开")
                 return
             }
             if let app = entry.running {
                 if restart == nil { activate(app) }
-                else { message = "应用已自行重开，请检查代理连接" }
+                else { message = L("应用已自行重开，请检查代理连接") }
                 return
             }
             guard let env = (endpoint ?? settings.manual).environment(for: entry.policy, reachable: endpoint != nil) else {
-                message = "代理不可用，已阻止启动 \(entry.title)"
+                message = L("代理不可用，已阻止启动 {0}", entry.title)
                 return
             }
             let config = NSWorkspace.OpenConfiguration()

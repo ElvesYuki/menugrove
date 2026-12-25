@@ -8,20 +8,20 @@ package enum HealthEventKind: String, Codable, CaseIterable, Sendable {
     case offline, online, path, sleep, wake, down, restored, interrupted, route, direct, node, failed, passed, slow
     package var title: String {
         switch self {
-        case .offline: "网络路径不可用"
-        case .online: "网络路径恢复"
-        case .path: "网络路径或代理设置变化"
-        case .sleep: "系统睡眠"
-        case .wake: "系统唤醒"
-        case .down: "全局代理不可用"
-        case .restored: "全局代理恢复"
-        case .interrupted: "中断观测结束"
-        case .route: "应用出口变化"
-        case .direct: "观察到切换为直连"
-        case .node: "观察到切换为代理节点"
-        case .failed: "代理 HTTPS 检测失败"
-        case .passed: "代理 HTTPS 检测恢复"
-        case .slow: "HTTPS 持续高延迟"
+        case .offline: L("网络路径不可用")
+        case .online: L("网络路径恢复")
+        case .path: L("网络路径或代理设置变化")
+        case .sleep: L("系统睡眠")
+        case .wake: L("系统唤醒")
+        case .down: L("全局代理不可用")
+        case .restored: L("全局代理恢复")
+        case .interrupted: L("中断观测结束")
+        case .route: L("应用出口变化")
+        case .direct: L("观察到切换为直连")
+        case .node: L("观察到切换为代理节点")
+        case .failed: L("代理 HTTPS 检测失败")
+        case .passed: L("代理 HTTPS 检测恢复")
+        case .slow: L("HTTPS 持续高延迟")
         }
     }
 }

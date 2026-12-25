@@ -10,9 +10,9 @@ extension Color {
         })
     }
     static let grove = adaptive(0x006c58, 0x80dfc4)
-    static let paper = adaptive(0xf2f6f4, 0x151c1b)
-    static let surface = adaptive(0xffffff, 0x212b29)
-    static let mintWash = adaptive(0xc9efe2, 0x184b40)
+    static let paper = adaptive(0xf1f5f4, 0x111817)
+    static let surface = adaptive(0xffffff, 0x1c2624)
+    static let mintWash = adaptive(0xd4f3e9, 0x15493e)
 }
 
 extension Policy {
@@ -25,15 +25,27 @@ extension Policy {
     }
 }
 
+extension View {
+    func groveSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return background(Color.surface, in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.055)).allowsHitTesting(false) }
+    }
+}
+
 struct GroveAction: ButtonStyle {
     var primary = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, 15).frame(height: 34)
+            .lineLimit(1).minimumScaleFactor(0.84)
+            .padding(.horizontal, 13).frame(height: 33)
             .foregroundStyle(primary ? Color.paper : .grove)
             .background(primary ? Color.grove : .mintWash, in: Capsule())
-            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .opacity(enabled ? (configuration.isPressed ? 0.78 : 1) : 0.48)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -42,7 +54,7 @@ private struct Ridge: View {
     var body: some View {
         Canvas { context, size in
             let w = size.width, h = size.height
-            let sun = CGRect(x: w * 0.71 - h * 0.16, y: h * 0.18, width: h * 0.32, height: h * 0.32)
+            let sun = CGRect(x: w * (w < 340 ? 0.745 : 0.71) - h * 0.16, y: h * 0.18, width: h * 0.32, height: h * 0.32)
             context.fill(Path(ellipseIn: sun), with: .color(.adaptive(0xfff4cc, 0xd7f8ee)))
             for layer in 0..<3 {
                 let depth = CGFloat(layer)
@@ -85,11 +97,11 @@ struct StatusBanner: View {
     var compact = false
     var narrow = false
     private var status: String {
-        if model.needsRecovery { return "等待恢复" }
-        if model.offline { return "网络不可用" }
-        if model.reachable == nil { return "正在检测" }
-        if model.reachable != true { return "代理不可用" }
-        return model.confirmed ? "协议已确认" : "端口可达"
+        if model.needsRecovery { return L("等待恢复") }
+        if model.offline { return L("网络不可用") }
+        if model.reachable == nil { return L("正在检测") }
+        if model.reachable != true { return L("代理不可用") }
+        return model.confirmed ? L("协议已确认") : L("端口可达")
     }
     var body: some View {
         HStack {
@@ -97,7 +109,7 @@ struct StatusBanner: View {
                 HStack(spacing: 8) {
                     Circle().fill(model.offline ? .orange : model.reachable == nil ? Color.secondary : model.reachable == true ? .grove : .orange)
                         .frame(width: 9, height: 9).padding(4).background(Color.grove.opacity(0.1), in: Circle())
-                    Text((model.prefs.apps.contains { $0.proxy != nil } ? "全局 · " : "") + status)
+                    Text((model.prefs.apps.contains { $0.proxy != nil } ? L("全局 · ") : "") + status)
                         .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                         .font(.system(size: compact ? 17 : 21, weight: .bold))
                     if model.resolved != nil && !narrow {
@@ -105,7 +117,7 @@ struct StatusBanner: View {
                     }
                 }
                 if !compact && model.reachable == true && !model.confirmed {
-                    Text("仅 TCP 可达，代理协议未确认").font(.caption)
+                    Text(L("仅 TCP 可达，代理协议未确认")).font(.caption)
                 }
                 Text(model.resolved.map { $0.kind.rawValue + "  " + $0.address } ?? model.detail)
                     .font(.system(size: compact ? 12 : 13, weight: .medium, design: .monospaced))
@@ -119,20 +131,20 @@ struct StatusBanner: View {
                             if let result = model.measurement {
                                 Text(verbatim: "\(result.milliseconds) ms · HTTP \(result.status)").monospacedDigit()
                             } else {
-                                Text(model.diagnosing ? "测速中…" : model.diagnostic.isEmpty ? "测速" : "失败 · 重试")
+                                Text(model.diagnosing ? L("测速中…") : model.diagnostic.isEmpty ? L("测速") : L("失败 · 重试"))
                             }
                         }.font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.85)
                     }
                     .buttonStyle(.plain)
                     .disabled(model.reachable != true || model.diagnosing)
-                    .help("通过当前代理向 https://chatgpt.com/ 发送一次 HTTPS HEAD 请求，显示完整请求耗时")
+                    .help(L("通过当前代理向 https://chatgpt.com/ 发送一次 HTTPS HEAD 请求，显示完整请求耗时"))
                 }
-            }.frame(maxWidth: compact ? 260 : 350, alignment: .leading)
+            }.frame(maxWidth: compact ? (narrow ? 164 : 216) : 340, alignment: .leading)
             Spacer()
             Button { Task { await model.refresh() } } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold))
                     .frame(width: 34, height: 34).background(Color.surface.opacity(0.94), in: Circle())
-            }.buttonStyle(.plain).help("重新检测端口").accessibilityLabel("重新检测端口")
+            }.buttonStyle(.plain).help(L("重新检测端口")).accessibilityLabel(L("重新检测端口"))
         }
         .foregroundStyle(Color.adaptive(0x063f37, 0xd6fff1))
         .padding(.horizontal, compact ? 16 : 22).frame(height: compact ? 86 : 106)
@@ -141,6 +153,6 @@ struct StatusBanner: View {
                 LinearGradient(colors: [.adaptive(0xd5f4e8, 0x1a403b), .adaptive(0xb4e7df, 0x31615d)], startPoint: .leading, endPoint: .trailing)
                 Ridge().mask(LinearGradient(stops: [.init(color: .clear, location: 0.39), .init(color: .black, location: 0.66)], startPoint: .leading, endPoint: .trailing))
             }
-        }.clipShape(RoundedRectangle(cornerRadius: 21))
+        }.clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
     }
 }

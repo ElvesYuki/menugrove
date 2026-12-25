@@ -15,6 +15,14 @@ public struct Traffic: Equatable, Sendable {
     }
 
     public static func format(_ bytes: UInt64) -> String {
+        format(bytes, locale: nil)
+    }
+
+    package static func displayRate(_ bytes: UInt64) -> String {
+        format(bytes, locale: AppLanguage.locale)
+    }
+
+    static func format(_ bytes: UInt64, locale: Locale?) -> String {
         var value = Double(bytes)
         var unit = 0
         let units = ["B", "K", "M", "G", "T", "P", "E"]
@@ -22,7 +30,7 @@ public struct Traffic: Equatable, Sendable {
             value /= 1000
             unit += 1
         }
-        let number = String(format: unit > 0 && value < 9.95 ? "%.1f" : "%.0f", value)
+        let number = String(format: unit > 0 && value < 9.95 ? "%.1f" : "%.0f", locale: locale, value)
         return number + units[unit] + "/s"
     }
 }

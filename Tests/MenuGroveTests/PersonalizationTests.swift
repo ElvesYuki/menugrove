@@ -3,6 +3,21 @@ import GroveCore
 @testable import MenuGrove
 
 final class PersonalizationTests: XCTestCase {
+    @MainActor func testSamplingTracksOverlappingWindows() throws {
+        let state = MonitorState(directory: try fixture())
+        XCTAssertEqual(state.samplingInterval, 2)
+        state.visibility(true)
+        XCTAssertEqual(state.samplingInterval, 1)
+        state.visibility(true)
+        state.visibility(false)
+        XCTAssertEqual(state.samplingInterval, 1)
+        state.visibility(false)
+        state.visibility(false)
+        XCTAssertEqual(state.samplingInterval, 2)
+        state.visibility(true)
+        XCTAssertEqual(state.samplingInterval, 1)
+    }
+
     private func fixture() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
