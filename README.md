@@ -1,6 +1,6 @@
 # MenuGrove
 
-[![下载 macOS 通用版 DMG](https://img.shields.io/badge/下载_MenuGrove-DMG-137C68?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)
+[![下载 macOS 通用版 DMG](https://img.shields.io/badge/下载_MenuGrove-Universal_DMG-137C68?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)
 [![最新版本](https://img.shields.io/github/v/release/ElvesYuki/menugrove?label=Release)](https://github.com/ElvesYuki/menugrove/releases/latest)
 ![macOS 15 及以上](https://img.shields.io/badge/macOS-15%2B-30363d)
 ![支持 Apple Silicon 和 Intel](https://img.shields.io/badge/Apple_Silicon_%2B_Intel-Universal-30363d)
@@ -21,9 +21,9 @@
 
 ## 下载安装
 
-支持 **macOS 15 或更高版本**。Apple Silicon 和 Intel Mac 共用同一个安装包，不需要安装 Xcode。
+**macOS 15 及以上 · Universal 通用版**。同一个安装包内含 Apple Silicon（arm64）和 Intel（x86_64）两个原生版本。macOS 会自动选择适合这台 Mac 的版本，无需手动选择芯片或安装 Xcode。
 
-1. 下载 [MenuGrove.dmg](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)。在 [Releases](https://github.com/ElvesYuki/menugrove/releases/latest) 页面手动下载时，选择 Assets 中的 DMG。`Source code` 是给开发者的源码。
+1. 下载 [MenuGrove 通用版（Universal DMG）](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)。在 [Releases](https://github.com/ElvesYuki/menugrove/releases/latest) 页面手动下载时，选择 Assets 中名称含 `Universal` 的 DMG，例如 `MenuGrove-v0.3.0-Universal.dmg`。下载后文件名为 `MenuGrove.dmg`。`Source code` 是给开发者的源码。
 2. 打开磁盘映像，把 **MenuGrove** 拖到 **Applications（应用程序）**。更新前先从 MenuGrove 面板右上角退出旧版，再替换原位置的应用，避免保留两个副本。
 3. 推出磁盘映像，从「应用程序」打开 MenuGrove。在屏幕顶部点击 CPU、内存和网速数字即可展开面板。
 

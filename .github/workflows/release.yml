@@ -114,6 +114,7 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           sha256sum MenuGrove.dmg | cmp - MenuGrove.dmg.sha256
-          gh release create "$GITHUB_REF_NAME" MenuGrove.dmg MenuGrove.dmg.sha256 appcast.xml \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "MenuGrove $GITHUB_REF_NAME" \
+          gh release create "$GITHUB_REF_NAME" "MenuGrove.dmg#MenuGrove-${GITHUB_REF_NAME}-Universal.dmg" \
+            "MenuGrove.dmg.sha256#MenuGrove-${GITHUB_REF_NAME}-Universal.dmg.sha256" appcast.xml \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "MenuGrove $GITHUB_REF_NAME · macOS Universal" \
             --notes-file release-notes.md

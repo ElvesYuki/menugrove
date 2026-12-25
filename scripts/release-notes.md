@@ -11,9 +11,9 @@ MenuGrove 是解决 Mac 上 Codex 反复重连的菜单栏启动工具。它只�
 
 ### 下载安装
 
-支持 macOS 15 及以上，Apple Silicon 与 Intel 共用同一个安装包。无需 Xcode。
+**Universal 通用版 · macOS 15 及以上**。安装包同时包含 Apple Silicon（arm64）和 Intel（x86_64）原生版本，macOS 会自动选择，无需区分芯片。
 
-1. 在下方 Assets 下载 **MenuGrove.dmg**。如需校验，同时下载 **MenuGrove.dmg.sha256**，在下载目录运行 `shasum -a 256 -c MenuGrove.dmg.sha256`。若校验失败，请停止安装并重新下载。
+1. 在下方 Assets 选择名称含 **Universal** 的 DMG。文件下载后名为 `MenuGrove.dmg`。如需校验，同时下载对应的 SHA-256 文件（保存为 `MenuGrove.dmg.sha256`），在下载目录运行 `shasum -a 256 -c MenuGrove.dmg.sha256`。若校验失败，请停止安装并重新下载。
 2. 打开 DMG，将 MenuGrove 拖入 Applications，推出磁盘映像，再从「应用程序」打开。更新时先退出旧版。
 3. 点击菜单栏中的 CPU、内存和网速数字，添加 Codex，检查本机代理端口，完全退出 Codex 后从 MenuGrove 启动。
 
