@@ -10,10 +10,10 @@ package enum ConfigurationError: LocalizedError {
     case invalid, missing(String), stale, history
     package var errorDescription: String? {
         switch self {
-        case .invalid: "配置无效、版本不支持或文件过大。"
-        case .missing(let id): "本机未找到可用的 \(id)，未更改配置。"
-        case .stale: "配置已变化或尚未保存，请重新预览。"
-        case .history: "无法读取快照。请退出后另存并移走 preference-history.json。"
+        case .invalid: L("配置无效、版本不支持或文件过大。")
+        case .missing(let id): L("本机未找到可用的 {0}，未更改配置。", id)
+        case .stale: L("配置已变化或尚未保存，请重新预览。")
+        case .history: L("无法读取快照。请退出后另存并移走 preference-history.json。")
         }
     }
 }

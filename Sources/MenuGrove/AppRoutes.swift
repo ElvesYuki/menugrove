@@ -13,7 +13,7 @@ private struct RouteQuery: Equatable, Sendable {
 
 private struct RouteDisplay: Equatable, Sendable {
     var values = AppRoutes()
-    var source = "正在检查路由"
+    var source = L("正在检查路由")
     var recent = false
     var oldPeers = Set<String>()
     var peers = Set<String>()
@@ -47,17 +47,17 @@ private actor RouteReader {
         if let port = query.controller {
             do {
                 let data = try await ProxyService.controllerData(port: port, token: token, connections: true)
-                return RouteDisplay(values: try sockets.owners.live(data, sources: sockets.sources), source: "兼容 API · 当前可识别的连接")
-            } catch { return RouteDisplay(source: "无法读取兼容 API 的连接列表，请检查控制端口和密钥") }
+                return RouteDisplay(values: try sockets.owners.live(data, sources: sockets.sources), source: L("兼容 API · 当前可识别的连接"))
+            } catch { return RouteDisplay(source: L("无法读取兼容 API 的连接列表，请检查控制端口和密钥")) }
         }
-        guard query.statistics else { return RouteDisplay(source: "选择「兼容 API」可读取支持进程识别的代理连接") }
+        guard query.statistics else { return RouteDisplay(source: L("选择「兼容 API」可读取支持进程识别的代理连接")) }
         let url = URL.applicationSupportDirectory.appending(path: "com.follow.clash/usage.sqlite")
         guard let totals = UsageReader.read(url, names: sockets.owners.names) else {
             recent = RecentRoutes()
-            return RouteDisplay(source: "无法读取近期流量统计")
+            return RouteDisplay(source: L("无法读取近期流量统计"))
         }
         let values = recent.sample(totals, now: Date.timeIntervalSinceReferenceDate, names: sockets.owners.names)
-        return RouteDisplay(values: values, source: "FlClash · 近 15 秒观察到的流量增量，按进程名匹配", recent: true)
+        return RouteDisplay(values: values, source: L("FlClash · 近 15 秒观察到的流量增量，按进程名匹配"), recent: true)
     }
 }
 
@@ -147,9 +147,9 @@ struct PeerLabel: View {
     let id: String
     var body: some View {
         if display.peers.contains(id), let address = display.addresses[id] {
-            Label("已连接 " + address, systemImage: "link").foregroundStyle(Color.grove)
+            Label(L("已连接 ") + address, systemImage: "link").foregroundStyle(Color.grove)
         } else {
-            Text("未观察到匹配连接").foregroundStyle(.secondary)
+            Text(L("未观察到匹配连接")).foregroundStyle(.secondary)
         }
     }
 }
@@ -166,13 +166,13 @@ struct RouteLabel: View {
         let historical = live.isEmpty && !routes.isEmpty
         let names = routes.map(\.title).sorted()
         let linked = display.peers.contains(id)
-        let unknown = linked ? "已连代理 · 节点未知" : "路由未知"
-        let peer = linked ? "已连接 " + (display.addresses[id] ?? "") + "\n" : ""
-        let prefix = historical ? "上次 · " : display.recent ? "近期 · " : ""
+        let unknown = linked ? L("已连代理 · 节点未知") : L("路由未知")
+        let peer = linked ? L("已连接 ") + (display.addresses[id] ?? "") + "\n" : ""
+        let prefix = historical ? L("上次 · ") : display.recent ? L("近期 · ") : ""
         let summary = names.isEmpty ? unknown : prefix + names.joined(separator: " + ")
         let symbol = historical ? "clock" : names.isEmpty ? (linked ? "link" : "questionmark.circle")
             : routes == [.direct] ? "arrow.up.right" : "point.3.connected.trianglepath.dotted"
-        let source = historical ? "上次观察到的路由，当前出口尚未确认" : display.source
+        let source = historical ? L("上次观察到的路由，当前出口尚未确认") : display.source
         if let entry {
             let state = ProxyEvidence(policy: entry.policy, matched: linked, previous: display.oldPeers.contains(id),
                                       reachable: model.availability(entry, at: Date()))
@@ -185,22 +185,22 @@ struct RouteLabel: View {
             HStack(spacing: 4) {
                 Circle().fill(tone).frame(width: 6, height: 6)
                 if names.isEmpty {
-                    Text(state.rawValue).foregroundStyle(tone)
+                    Text(L(state.rawValue)).foregroundStyle(tone)
                 } else {
                     ViewThatFits(in: .horizontal) {
-                        Text(state.rawValue + " · " + summary).fixedSize()
-                        Text(summary).lineLimit(1).truncationMode(.middle)
+                        Text(L(state.rawValue) + " · " + summary).fixedSize()
+                        Text(summary).lineLimit(1).minimumScaleFactor(0.8).truncationMode(.middle)
                     }.foregroundStyle(tone)
                 }
             }.font(.caption.weight(.medium))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(state.rawValue + " " + summary)
-                .help(state.rawValue + " · 仅表示 TCP 首跳观测，不能证明实际出口。\n" + peer + source + "\n" + summary)
+                .accessibilityLabel(L(state.rawValue) + " " + summary)
+                .help(L(state.rawValue) + L(" · 仅表示 TCP 首跳观测，不能证明实际出口。\n") + peer + source + "\n" + summary)
         } else {
             Label(summary, systemImage: symbol)
             .font(.caption.weight(.medium)).foregroundStyle(historical || (names.isEmpty && !linked) ? Color.secondary : Color.grove)
             .lineLimit(1).truncationMode(.middle)
-            .help(peer + source + (names.isEmpty ? "。暂无可归属的数据，不代表直连。" : "\n" + names.joined(separator: " + ")))
+            .help(peer + source + (names.isEmpty ? L("。暂无可归属的数据，不代表直连。") : "\n" + names.joined(separator: " + ")))
         }
     }
 }
@@ -213,7 +213,7 @@ struct RouteSourceButton: View {
     @State private var secret = ""
 
     var body: some View {
-        Button("路由来源", systemImage: "arrow.triangle.branch") {
+        Button(L("路由来源"), systemImage: "arrow.triangle.branch") {
             port = String(model.routeController?.port ?? model.prefs.proxy.controllerPort)
             secret = ""
             editing = true
@@ -221,23 +221,23 @@ struct RouteSourceButton: View {
         .buttonStyle(.borderless)
         .popover(isPresented: $editing) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("应用路由").font(.headline)
-                Text(model.routeController.map { "独立控制端口 · \($0.port)" } ?? "自动 · 跟随代理设置")
+                Text(L("应用路由")).font(.headline)
+                Text(model.routeController.map { L("独立控制端口 · {0}", $0.port) } ?? L("自动 · 跟随代理设置"))
                 Text(display.source).font(.callout).foregroundStyle(.secondary)
                 Divider()
-                Text("单独指定数据源").font(.headline)
-                Text("只读本机 Clash 兼容接口 /connections，不改变应用启动代理。仅本次运行有效。")
+                Text(L("单独指定数据源")).font(.headline)
+                Text(L("只读本机 Clash 兼容接口 /connections，不改变应用启动代理。仅本次运行有效。"))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text("127.0.0.1")
-                    TextField("控制端口", text: $port).frame(width: 80)
+                    TextField(L("控制端口"), text: $port).frame(width: 80)
                         .onChange(of: port) { _, _ in secret = "" }
                 }
-                SecureField("密钥（可选，仅向可信控制端口提供）", text: $secret)
+                SecureField(L("密钥（可选，仅向可信控制端口提供）"), text: $secret)
                 HStack {
-                    Button("恢复自动") { model.useRouteController(nil); editing = false }
+                    Button(L("恢复自动")) { model.useRouteController(nil); editing = false }
                     Spacer()
-                    Button("应用") {
+                    Button(L("应用设置")) {
                         guard let value = Int(port) else { return }
                         model.useRouteController(.init(port: value, secret: secret))
                         editing = false

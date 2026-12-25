@@ -1,3 +1,4 @@
+import GroveCore
 import Combine
 import Sparkle
 import SwiftUI
@@ -63,17 +64,17 @@ struct UpdateControls: View {
     var body: some View {
         VStack(spacing: 7) {
             if let next = updates.available {
-                Text("新版 " + next).foregroundStyle(Color.grove).lineLimit(1)
+                Text(L("新版 ") + next).foregroundStyle(Color.grove).lineLimit(1)
             }
             if updates.failed {
-                Link("下载更新", destination: URL(string: "https://github.com/ElvesYuki/menugrove/releases/latest")!)
-                    .help("更新组件无法启动，请从 GitHub 下载完整安装包")
+                Link(L("下载更新"), destination: URL(string: "https://github.com/ElvesYuki/menugrove/releases/latest")!)
+                    .help(L("更新组件无法启动，请从 GitHub 下载完整安装包"))
             } else {
-                Button(updates.available == nil ? "检查更新" : "查看更新", action: updates.check)
+                Button(updates.available == nil ? L("检查更新") : L("查看更新"), action: updates.check)
                     .buttonStyle(.link).disabled(!updates.canCheck)
-                Toggle("自动检查", isOn: Binding(get: { updates.automatic }, set: { updates.setAutomatic($0) }))
+                Toggle(L("自动检查"), isOn: Binding(get: { updates.automatic }, set: { updates.setAutomatic($0) }))
                     .toggleStyle(.checkbox).controlSize(.small)
-                    .help("每天向 GitHub 检查一次更新，安装前会询问你")
+                    .help(L("每天向 GitHub 检查一次更新，安装前会询问你"))
             }
             Text("v" + (version ?? "—")).monospacedDigit().foregroundStyle(.secondary)
         }.font(.caption)

@@ -14,16 +14,16 @@ struct ConfigurationBackups: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label(preview == nil ? "配置备份" : "确认配置变化", systemImage: "clock.arrow.circlepath")
+                Label(preview == nil ? L("配置备份") : L("确认配置变化"), systemImage: "clock.arrow.circlepath")
                     .font(.title3.bold())
                 Spacer()
                 if preview == nil {
-                    Button("导入…", action: load)
-                    Button("导出…", action: export)
+                    Button(L("导入…"), action: load)
+                    Button(L("导出…"), action: export)
                 }
             }
             if let preview {
-                Text("确认后替换应用列表与代理设置，清除本次运行的控制密钥。移除应用也会清理其置顶与监控记录。请核对代理地址和绕过规则。")
+                Text(L("确认后替换应用列表与代理设置，清除本次运行的控制密钥。移除应用也会清理其置顶与监控记录。请核对代理地址和绕过规则。"))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -34,21 +34,21 @@ struct ConfigurationBackups: View {
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 }.background(Color.surface, in: RoundedRectangle(cornerRadius: 14))
             } else {
-                Text("包含应用、顺序、启动策略、代理预设和绕过规则。导出文件为明文，请妥善保管。密钥、活动历史和个性化设置不随配置转移。")
+                Text(L("包含应用、顺序、启动策略、代理预设和绕过规则。导出文件为明文，请妥善保管。密钥、活动历史和个性化设置不随配置转移。"))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("最近快照").font(.headline)
+                Text(L("最近快照")).font(.headline)
                 VStack(spacing: 0) {
                     if history.isEmpty {
-                        Text("应用或代理配置更改前自动保存，最多保留 5 份。")
+                        Text(L("应用或代理配置更改前自动保存，最多保留 5 份。"))
                             .foregroundStyle(.secondary).padding(.vertical, 24)
                     }
                     ForEach(history) { item in
                         HStack {
-                            Text(item.date.formatted(date: .numeric, time: .standard)).monospacedDigit()
+                            Text(item.date.display(date: .numeric, time: .standard)).monospacedDigit()
                             Spacer()
-                            Text("\(item.preferences.apps.count) 个应用 · \(item.preferences.proxy.source.label)")
+                            Text(L("{0} 个应用 · {1}", item.preferences.apps.count, item.preferences.proxy.source.label))
                                 .foregroundStyle(.secondary)
-                            Button("恢复…") { show(item.preferences) }
+                            Button(L("恢复…")) { show(item.preferences) }
                         }.padding(.vertical, 10)
                         if item.id != history.last?.id { Divider() }
                     }
@@ -57,14 +57,14 @@ struct ConfigurationBackups: View {
                 Spacer()
             }
             if !error.isEmpty { Text(error).foregroundStyle(.orange).lineLimit(3) }
-            if saved { Text("配置已导出").foregroundStyle(Color.grove) }
+            if saved { Text(L("配置已导出")).foregroundStyle(Color.grove) }
             HStack {
                 Spacer()
-                Button(preview == nil ? "完成" : "返回") {
+                Button(preview == nil ? L("完成") : L("返回")) {
                     if preview == nil { dismiss() } else { preview = nil; error = "" }
                 }.keyboardShortcut(.cancelAction)
                 if let preview {
-                    Button("确认替换") {
+                    Button(L("确认替换")) {
                         do {
                             try model.replaceConfiguration(preview.next, expected: preview.old)
                             onApply()
@@ -83,7 +83,7 @@ struct ConfigurationBackups: View {
     private func show(_ value: Preferences) {
         saved = false
         error = ""
-        guard value != model.prefs else { error = "与当前配置相同，无需替换。"; return }
+        guard value != model.prefs else { error = L("与当前配置相同，无需替换。"); return }
         preview = ConfigurationPreview(old: model.prefs, next: value)
     }
 
@@ -128,40 +128,40 @@ struct ConfigurationPreview {
     let next: Preferences
 
     var lines: [String] {
-        var lines = ["应用 \(old.apps.count) → \(next.apps.count)　预设 \(old.presets.count) → \(next.presets.count)"]
+        var lines = [L("应用 {0} → {1}　预设 {2} → {3}", old.apps.count, next.apps.count, old.presets.count, next.presets.count)]
         func address(_ value: Endpoint) -> String {
-            "\(value.kind.rawValue) \(value.address)　绕过 \(value.bypass.isEmpty ? "无" : value.bypass)"
+            L("{0} {1}　绕过 {2}", value.kind.rawValue, value.address, value.bypass.isEmpty ? L("无") : value.bypass)
         }
         if old.proxy != next.proxy {
             let before = old.proxy
             let after = next.proxy
-            lines.append("全局代理 · " + before.source.label + " → " + after.source.label)
+            lines.append(L("全局代理 · ") + before.source.label + " → " + after.source.label)
             if before.bypass != after.bypass || before.manual.bypass != after.manual.bypass || after.bypass == .custom {
                 func bypass(_ value: ProxySettings) -> String {
                     value.bypass == .custom ? value.manual.bypass : value.bypass.label
                 }
-                lines.append("绕过规则 · " + bypass(before) + " → " + bypass(after))
+                lines.append(L("绕过规则 · ") + bypass(before) + " → " + bypass(after))
                 if after.bypass != .custom && before.manual.bypass != after.manual.bypass {
-                    lines.append("备用自定义规则 · " + after.manual.bypass)
+                    lines.append(L("备用自定义规则 · ") + after.manual.bypass)
                 }
             }
             func server(_ endpoint: Endpoint) -> String { endpoint.kind.rawValue + " " + endpoint.address }
             if before.manual != after.manual || after.source == .manual || after.source == .automatic {
-                lines.append("手动或备用地址\n" + server(before.manual) + " → " + server(after.manual))
+                lines.append(L("手动或备用地址\n") + server(before.manual) + " → " + server(after.manual))
             }
             if before.imported != after.imported || after.source == .file {
-                lines.append("导入端口 " + (before.imported.map(server) ?? "无") + " → " + (after.imported.map(server) ?? "无"))
+                lines.append(L("导入端口 ") + (before.imported.map(server) ?? L("无")) + " → " + (after.imported.map(server) ?? L("无")))
             }
             if before.controllerPort != after.controllerPort || after.source == .controller {
-                lines.append("控制端口 \(before.controllerPort) → \(after.controllerPort)")
+                lines.append(L("控制端口 {0} → {1}", before.controllerPort, after.controllerPort))
             }
         }
-        for preset in old.presets where next.preset(preset.id) == nil { lines.append("移除预设 · " + preset.name) }
+        for preset in old.presets where next.preset(preset.id) == nil { lines.append(L("移除预设 · ") + preset.name) }
         for preset in next.presets where old.preset(preset.id) != preset {
-            let prior = old.preset(preset.id).map { $0.name + " · " + address($0.endpoint) + "\n→ " } ?? "新增预设 · "
+            let prior = old.preset(preset.id).map { $0.name + " · " + address($0.endpoint) + "\n→ " } ?? L("新增预设 · ")
             lines.append(prior + preset.name + " · " + address(preset.endpoint))
         }
-        for app in old.apps where !next.apps.contains(where: { $0.id == app.id }) { lines.append("移除 · " + app.id) }
+        for app in old.apps where !next.apps.contains(where: { $0.id == app.id }) { lines.append(L("移除 · ") + app.id) }
         func detail(_ app: Entry, _ prefs: Preferences) -> String {
             let label = app.policy.label + " · " + prefs.sourceName(app)
             // A shared preset and its bypass list are already shown once above.
@@ -174,11 +174,11 @@ struct ConfigurationPreview {
         for app in next.apps {
             let prior = old.apps.first { $0.id == app.id }
             guard prior != app else { continue }
-            let change = prior.map { detail($0, old) + "\n→ " } ?? "新增 · "
+            let change = prior.map { detail($0, old) + "\n→ " } ?? L("新增 · ")
             lines.append(app.id + "\n" + change + detail(app, next) + "\n" + app.path)
         }
         if !next.apps.isEmpty, old.apps.map(\.id) != next.apps.map(\.id) {
-            lines.append("应用顺序 · " + next.apps.map(\.id).joined(separator: " → "))
+            lines.append(L("应用顺序 · ") + next.apps.map(\.id).joined(separator: " → "))
         }
         return lines
     }

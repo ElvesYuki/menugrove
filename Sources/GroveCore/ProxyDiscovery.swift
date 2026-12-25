@@ -33,7 +33,7 @@ package enum ProxyDiscovery {
         }
         if let (name, first) = available.first {
             guard available.allSatisfy({ $0.1.port == first.port && $0.1.kind == first.kind }) else {
-                return (nil, "多个代理可用，请手动选择地址")
+                return (nil, L("多个代理可用，请手动选择地址"))
             }
             return (settings.resolve(system: first, api: nil), name)
         }
@@ -41,12 +41,12 @@ package enum ProxyDiscovery {
         let fallback = settings.manual
         if (fallback.address != Endpoint().address || fallback.kind != .http),
            await reachable(fallback) {
-            return (settings.resolve(system: nil, api: nil), "备用地址")
+            return (settings.resolve(system: nil, api: nil), L("备用地址"))
         }
         if let match = await scan() {
-            return (settings.resolve(system: match, api: nil), "本机端口检测")
+            return (settings.resolve(system: match, api: nil), L("本机端口检测"))
         }
-        return (nil, "未发现代理，请检查客户端或手动配置")
+        return (nil, L("未发现代理，请检查客户端或手动配置"))
     }
 
     // A successful status is necessary but not sufficient. The caller also checks

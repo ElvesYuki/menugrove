@@ -38,7 +38,8 @@ final class MonitorState {
     private var lastSample: Date?
     private var previous = [Int32: ProcessSample]()
     private var sampling = false
-    private var viewers = 0
+    @ObservationIgnored private var viewers = 0
+    var samplingInterval: Int { viewers > 0 ? 1 : 2 }
     private var generation = UUID()
 
     init(directory: URL) {
@@ -85,9 +86,9 @@ final class MonitorState {
     func tick(cpu: Int?, memory: Int?, speed: Traffic?, delta: Traffic?, launcher: Launcher) {
         let now = Date()
         let day = Calendar.current.startOfDay(for: now)
-        self.cpu = cpu
-        self.memory = memory
-        self.speed = speed
+        if self.cpu != cpu { self.cpu = cpu }
+        if self.memory != memory { self.memory = memory }
+        if self.speed != speed { self.speed = speed }
         if day != today.day {
             today.move(to: day)
             previous = [:]
@@ -107,9 +108,9 @@ final class MonitorState {
             return (entry.id, path)
         })
         if roots.isEmpty {
-            previous = [:]
-            apps = [:]
-            appHistory = [:]
+            if !previous.isEmpty { previous = [:] }
+            if !apps.isEmpty { apps = [:] }
+            if !appHistory.isEmpty { appHistory = [:] }
             lastSample = now
             return
         }

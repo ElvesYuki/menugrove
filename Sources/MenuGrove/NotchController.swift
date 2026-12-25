@@ -46,7 +46,7 @@ private final class NotchViewport: NSView {
         let width = collapsed.width + (bounds.width - collapsed.width) * progress - 2 * shoulder
         let height = collapsed.height + (bounds.height - collapsed.height) * progress
         let x = (bounds.width - width) / 2
-        let radius = min(height / 2, 10 + 18 * progress)
+        let radius = min(height / 2, 10 + 20 * progress)
         var path = Path()
         path.move(to: CGPoint(x: x - shoulder, y: 0))
         path.addLine(to: CGPoint(x: x + width + shoulder, y: 0))
@@ -82,9 +82,9 @@ private final class NotchViewport: NSView {
         expanded = opening
         let end: CGFloat = opening ? 1 : 0
         let distance = abs(end - from)
-        let bounce = min(0.015, 5 / bounds.height) * distance
+        let bounce = min(0.012, 4 / bounds.height) * distance
         let steps: [CGFloat] = opening ? [from, 1, 1 - bounce, 1] : [from, 0]
-        let duration = (opening ? 0.40 : 0.26) * distance
+        let duration = (opening ? 0.36 : 0.23) * distance
 
         func animation(_ key: String, _ values: [Any]) -> CAKeyframeAnimation {
             let motion = CAKeyframeAnimation(keyPath: key)
@@ -92,10 +92,10 @@ private final class NotchViewport: NSView {
             motion.keyTimes = opening ? [0, 0.68, 0.84, 1] : [0, 1]
             motion.duration = duration
             motion.timingFunctions = opening ? [
-                CAMediaTimingFunction(controlPoints: 0.22, 0.61, 0.36, 1),
+                CAMediaTimingFunction(controlPoints: 0.19, 0.64, 0.32, 1),
                 CAMediaTimingFunction(name: .easeInEaseOut),
                 CAMediaTimingFunction(name: .easeInEaseOut)
-            ] : [CAMediaTimingFunction(controlPoints: 0.36, 0.02, 0.74, 0.48)]
+            ] : [CAMediaTimingFunction(controlPoints: 0.42, 0.04, 0.64, 0.96)]
             return motion
         }
 
@@ -132,7 +132,12 @@ private final class NotchViewport: NSView {
         }
         silhouette.add(animation("path", steps.map(outline)), forKey: "notch")
         body.add(animation("transform", steps.map { NSValue(caTransform3D: transform($0)) }), forKey: "scale")
-        body.add(animation("opacity", steps.map { Float($0) }), forKey: "fade")
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = body.presentation()?.opacity ?? Float(from)
+        fade.toValue = Float(end)
+        fade.duration = duration * (opening ? 0.66 : 1)
+        fade.timingFunction = CAMediaTimingFunction(name: opening ? .easeOut : .easeIn)
+        body.add(fade, forKey: "fade")
         CATransaction.commit()
     }
 }
@@ -148,14 +153,14 @@ private struct NotchIndicators: View {
                     .fill(launcher.offline ? .orange : launcher.reachable == nil ? Color.secondary : launcher.reachable == true ? .grove : .orange)
                     .frame(width: 6, height: 6)
                 if launcher.offline {
-                    Text("无网络")
+                    Text(L("无网络"))
                 } else if let reachable = launcher.reachable {
-                    Text(side >= 74 ? (reachable ? "端口可达" : "端口不可达") : (reachable ? "可达" : "不可达"))
+                    Text(side >= 74 ? (reachable ? L("端口可达") : L("端口不可达")) : (reachable ? L("可达") : L("不可达")))
                 } else {
-                    Text("检测中")
+                    Text(L("检测中"))
                 }
             }
-            .frame(width: side)
+            .lineLimit(1).minimumScaleFactor(0.75).frame(width: side)
             Spacer(minLength: 0)
             Group {
                 if let result = launcher.measurement {
@@ -243,13 +248,13 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         health.start()
         let warning = launcher.$offline.combineLatest(launcher.$reachable)
             .map { offline, port -> String? in
-                if offline { return "网络不可用" }
-                return port == false ? "代理不可用，请检查代理客户端和端口" : nil
+                if offline { return L("网络不可用") }
+                return port == false ? L("代理不可用，请检查代理客户端和端口") : nil
             }.removeDuplicates()
         subscription = meter.$image.combineLatest(Updates.shared.$available, warning)
             .sink { [weak status] image, version, alert in
                 guard let button = status?.button else { return }
-                let update = version.map { "MenuGrove 新版 " + $0 + "，在管理窗口查看更新" }
+                let update = version.map { L("MenuGrove 新版 ") + $0 + L("，在管理窗口查看更新") }
                 let notes = [alert, update].compactMap { $0 }
                 button.title = (alert == nil ? "" : "⚠︎") + (version == nil ? "" : "•")
                 button.imagePosition = notes.isEmpty ? .imageOnly : .imageLeft
@@ -316,7 +321,7 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.dismiss()
             }
         }, manage: { [weak self] in self?.showManager() }, navigation: navigation, rowLimit: limit, resize: resize)
-        let host = NSHostingView(rootView: content.environmentObject(launcher))
+        let host = NSHostingView(rootView: content.environmentObject(launcher).environment(\.locale, AppLanguage.locale))
         let size = host.fittingSize
         host.sizingOptions = []
         resize(size)
@@ -412,12 +417,12 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func showManager() {
         dismiss()
         if manager == nil {
-            let host = NSHostingController(rootView: Manager().environmentObject(launcher))
+            let host = NSHostingController(rootView: Manager().environmentObject(launcher).environment(\.locale, AppLanguage.locale))
             let window = NSWindow(contentViewController: host)
             window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.title = "MenuGrove · 管理应用"
+            window.title = L("MenuGrove · 管理应用")
             window.isReleasedWhenClosed = false
             window.delegate = self
             let size = host.view.fittingSize

@@ -15,9 +15,9 @@ enum AppInspection: Identifiable {
 extension Preferences {
     func sourceName(_ app: Entry) -> String {
         switch app.proxy {
-        case .none: "跟随全局"
-        case .custom: "独立地址"
-        case .preset(let id): preset(id)?.name ?? "预设无效"
+        case .none: L("跟随全局")
+        case .custom: L("独立地址")
+        case .preset(let id): preset(id)?.name ?? L("预设无效")
         }
     }
 }
@@ -29,19 +29,19 @@ struct AppActions: View {
     let open: () -> Void
 
     var body: some View {
-        Button("打开", systemImage: "arrow.up.right", action: open)
+        Button(L("打开"), systemImage: "arrow.up.right", action: open)
         let pinned = model.options.pinned.contains(app.id)
-        Button(pinned ? "取消置顶" : "置顶到面板", systemImage: pinned ? "pin.slash" : "pin") { model.togglePin(app.id) }
-        Button("连接详情", systemImage: "network") { manage(); model.inspector = .details(app) }
-        Button("网络诊断", systemImage: "waveform.path.ecg") {
+        Button(pinned ? L("取消置顶") : L("置顶到面板"), systemImage: pinned ? "pin.slash" : "pin") { model.togglePin(app.id) }
+        Button(L("连接详情"), systemImage: "network") { manage(); model.inspector = .details(app) }
+        Button(L("网络诊断"), systemImage: "waveform.path.ecg") {
             model.network.selectedID = app.id
             model.managerPage = .network
             manage()
         }
-        Button("编辑代理", systemImage: "slider.horizontal.3") { manage(); model.inspector = .edit(app) }
+        Button(L("编辑代理"), systemImage: "slider.horizontal.3") { manage(); model.inspector = .edit(app) }
         if app.running != nil {
             Divider()
-            Button("重新启动…", systemImage: "arrow.clockwise") {
+            Button(L("重新启动…"), systemImage: "arrow.clockwise") {
                 manage()
                 model.confirmRestart(app)
             }
@@ -73,17 +73,17 @@ private struct ConnectionDetails: View {
                 MonitorSummary(state: model.monitor, id: app.id)
                 Divider()
             }
-            LabeledContent("启动策略", value: app.policy.label)
-            LabeledContent("代理来源", value: model.prefs.sourceName(app))
-            LabeledContent("配置地址", value: endpoint.map { $0.kind.rawValue + "  " + $0.address } ?? "尚未识别")
+            LabeledContent(L("启动策略"), value: app.policy.label)
+            LabeledContent(L("代理来源"), value: model.prefs.sourceName(app))
+            LabeledContent(L("配置地址"), value: endpoint.map { $0.kind.rawValue + "  " + $0.address } ?? L("尚未识别"))
                 .monospacedDigit().textSelection(.enabled)
             HStack {
-                Text("TCP 端口")
+                Text(L("TCP 端口"))
                 Spacer()
                 Text(portResult).font(.callout).foregroundStyle(.secondary)
-                Button("检测端口") {
+                Button(L("检测端口")) {
                     portTask?.cancel()
-                    portResult = "检测中…"
+                    portResult = L("检测中…")
                     portTask = Task {
                         if app.proxy == nil { await model.refresh() }
                         let ok: Bool
@@ -92,7 +92,7 @@ private struct ConnectionDetails: View {
                         else { ok = false }
                         guard !Task.isCancelled else { return }
                         if app.proxy != nil, let endpoint { model.notePort(ok, for: endpoint) }
-                        portResult = ok ? "可达" : "不可用"
+                        portResult = ok ? L("可达") : L("不可用")
                         do { try await Task.sleep(for: .seconds(30)) } catch { return }
                         portResult = ""
                     }
@@ -100,32 +100,32 @@ private struct ConnectionDetails: View {
             }
             Divider()
             if app.running != nil {
-                LabeledContent("TCP 首跳") { PeerLabel(id: app.id) }
-                LabeledContent("代理出口") { RouteLabel(id: app.id) }
+                LabeledContent(L("TCP 首跳")) { PeerLabel(id: app.id) }
+                LabeledContent(L("代理出口")) { RouteLabel(id: app.id) }
             } else {
-                Label("应用尚未运行，打开后可查看连接。", systemImage: "moon")
+                Label(L("应用尚未运行，打开后可查看连接。"), systemImage: "moon")
             }
-            Text(app.policy == .standard ? "默认启动不传入代理设置。首跳仅用于对照配置地址。" :
-                 "首跳按配置地址匹配。未观察到连接时，无法判断是否直连。")
+            Text(app.policy == .standard ? L("默认启动不传入代理设置。首跳仅用于对照配置地址。") :
+                 L("首跳按配置地址匹配。未观察到连接时，无法判断是否直连。"))
                 .font(.caption).foregroundStyle(.secondary)
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("HTTPS · chatgpt.com").font(.headline)
-                    Text(result.isEmpty ? "仅测试配置的代理，无法验证应用会话。" : result)
+                    Text(result.isEmpty ? L("仅测试配置的代理，无法验证应用会话。") : result)
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(busy ? "检测中…" : "通过代理测速") {
+                Button(busy ? L("检测中…") : L("通过代理测速")) {
                     guard let endpoint else { return }
                     test?.cancel()
                     busy = true
-                    result = "正在等待响应…"
+                    result = L("正在等待响应…")
                     test = Task {
                         let sample = try? await ProxyService.diagnose(endpoint)
                         guard !Task.isCancelled else { return }
                         busy = false
-                        result = sample.map { "\($0.milliseconds) ms · HTTP \($0.status)" } ?? "请求失败，请检查代理及网络"
+                        result = sample.map { "\($0.milliseconds) ms · HTTP \($0.status)" } ?? L("请求失败，请检查代理及网络")
                         do { try await Task.sleep(for: .seconds(60)) } catch { return }
                         result = ""
                     }
@@ -154,16 +154,16 @@ struct EndpointFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Picker("协议", selection: $endpoint.kind) {
+                Picker(L("协议"), selection: $endpoint.kind) {
                     ForEach(ProxyKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.labelsHidden().frame(width: 105)
-                TextField("主机名或 IP", text: $endpoint.host)
-                TextField("端口", text: $port).frame(width: 74)
+                TextField(L("主机名或 IP"), text: $endpoint.host)
+                TextField(L("端口"), text: $port).frame(width: 74)
                     .onChange(of: port) { _, text in endpoint.port = Int(text) ?? 0 }
             }
-            TextField("NO_PROXY · 逗号分隔，留空不指定绕过", text: $endpoint.bypass)
+            TextField(L("NO_PROXY · 逗号分隔，留空不指定绕过"), text: $endpoint.bypass)
             if !endpoint.valid {
-                Text("请填写有效的主机名或 IP，端口范围为 1–65535。").foregroundStyle(.orange).font(.caption)
+                Text(L("请填写有效的主机名或 IP，端口范围为 1–65535。")).foregroundStyle(.orange).font(.caption)
             }
         }
         .onAppear { port = String(endpoint.port) }
@@ -214,24 +214,24 @@ struct AppInspector: View {
                 Icon(entry: draft)
                 VStack(alignment: .leading) {
                     Text(draft.title).font(.title3.bold())
-                    Text(draft.running == nil ? "未运行" : "运行中").foregroundStyle(.secondary)
+                    Text(draft.running == nil ? L("未运行") : L("运行中")).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if !editing {
-                    Button("编辑代理") { editing = true }.buttonStyle(GroveAction())
+                    Button(L("编辑代理")) { editing = true }.buttonStyle(GroveAction())
                 }
             }
             Group {
                 if editing {
                     VStack(alignment: .leading, spacing: 14) {
-                        Picker("启动策略", selection: $draft.policy) {
+                        Picker(L("启动策略"), selection: $draft.policy) {
                             ForEach(Policy.allCases, id: \.self) { Text($0.label).tag($0) }
                         }
-                        Picker("代理来源", selection: source) {
-                            Text("跟随全局").tag(Source.global)
-                            Text("独立地址").tag(Source.custom)
+                        Picker(L("代理来源"), selection: source) {
+                            Text(L("跟随全局")).tag(Source.global)
+                            Text(L("独立地址")).tag(Source.custom)
                             ForEach(model.prefs.presets) { preset in
-                                Text("预设 · " + preset.name).tag(Source.preset(preset.id))
+                                Text(L("预设 · ") + preset.name).tag(Source.preset(preset.id))
                             }
                         }
                         if source.wrappedValue == .custom {
@@ -239,14 +239,14 @@ struct AppInspector: View {
                         } else if let address = model.prefs.target(for: draft, global: model.resolved) {
                             Text(address.kind.rawValue + "  " + address.address).monospacedDigit()
                         }
-                        Text(draft.policy == .standard ? "默认启动不会传入代理。切换到自动检测或代理必需即可启用。" :
-                             "下次启动生效。可在管理窗口的「代理预设」中维护共享地址。")
+                        Text(draft.policy == .standard ? L("默认启动不会传入代理。切换到自动检测或代理必需即可启用。") :
+                             L("下次启动生效。可在管理窗口的「代理预设」中维护共享地址。"))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         if pendingRestart && draft.running != nil {
-                            Label("已保存。下次启动时应用新设置。", systemImage: "info.circle")
+                            Label(L("已保存。下次启动时应用新设置。"), systemImage: "info.circle")
                                 .font(.callout).foregroundStyle(Color.grove)
                         }
                         ConnectionDetails(app: draft)
@@ -256,12 +256,12 @@ struct AppInspector: View {
             Feedback()
             HStack {
                 if !editing && draft.running != nil {
-                    Button("重新启动…") { model.confirmRestart(draft) }.disabled(model.launchingID != nil)
+                    Button(L("重新启动…")) { model.confirmRestart(draft) }.disabled(model.launchingID != nil)
                 }
                 Spacer()
-                Button(editing ? "取消" : "完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(editing ? L("取消") : L("完成")) { dismiss() }.keyboardShortcut(.cancelAction)
                 if editing {
-                    Button("保存") {
+                    Button(L("保存")) {
                         guard let index = model.prefs.apps.firstIndex(where: { $0.id == draft.id }) else { return }
                         if source.wrappedValue == .custom { draft.proxy = .custom(custom) }
                         if model.prefs.apps[index] != draft && draft.running != nil { pendingRestart = true }

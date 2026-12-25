@@ -101,7 +101,7 @@ final class NetworkHealthTests: XCTestCase {
         model.reachable = true
         model.diagnose { _ in throw URLError(.timedOut) }
         for _ in 0..<100 where model.diagnosing { try await Task.sleep(for: .milliseconds(2)) }
-        XCTAssertTrue(model.diagnostic.contains("失败"))
+        XCTAssertTrue(model.diagnostic.contains(L("chatgpt.com 测速失败，请检查代理协议、分流和网络")))
         XCTAssertNil(model.measurement)
         XCTAssertEqual(model.reachable, true)
     }

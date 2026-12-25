@@ -10,6 +10,11 @@ final class MetricsTests: XCTestCase {
         XCTAssertEqual(Traffic.rate(from: old, to: new, seconds: 0), Traffic())
     }
 
+    func testDisplayLocaleDoesNotChangePortableRates() {
+        XCTAssertEqual(Traffic.format(2500, locale: Locale(identifier: "de_DE")), "2,5K/s")
+        XCTAssertEqual(Traffic.format(2500), "2.5K/s")
+    }
+
     func testUnits() {
         XCTAssertEqual(Traffic.format(0), "0B/s")
         XCTAssertEqual(Traffic.format(2500), "2.5K/s")

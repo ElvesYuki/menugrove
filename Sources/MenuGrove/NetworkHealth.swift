@@ -1,3 +1,4 @@
+import GroveCore
 import AppKit
 import Combine
 import Network
@@ -42,9 +43,9 @@ final class NetworkHealth {
         }
         path.pathUpdateHandler = { [weak self] path in
             let offline = path.status == .unsatisfied
-            let label = offline ? "离线" : path.status != .satisfied ? "等待连接" :
-                path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.wiredEthernet) ? "以太网" :
-                path.usesInterfaceType(.cellular) ? "蜂窝网络" : "其他网络"
+            let label = offline ? L("离线") : path.status != .satisfied ? L("等待连接") :
+                path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.wiredEthernet) ? L("以太网") :
+                path.usesInterfaceType(.cellular) ? L("蜂窝网络") : L("其他网络")
             Task { @MainActor in self?.pathChanged(offline: offline, label: label) }
         }
         path.start(queue: .main)
@@ -81,7 +82,7 @@ final class NetworkHealth {
         scheduleCheck()
     }
 
-    func pathChanged(offline: Bool, label: String = "网络") {
+    func pathChanged(offline: Bool, label: String = L("网络")) {
         launcher.network.path(offline: offline, label: label)
         launcher.offline = offline
         scheduleCheck()

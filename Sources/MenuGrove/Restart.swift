@@ -46,16 +46,16 @@ struct RestartRequest {
 extension Launcher {
     func confirmRestart(_ entry: Entry) {
         guard let request = RestartRequest(entry, model: self) else {
-            message = "请确认应用只有一个运行实例、已保存配置且应用位置正确"
+            message = L("请确认应用只有一个运行实例、已保存配置且应用位置正确")
             return
         }
         let alert = NSAlert()
-        alert.messageText = "退出并重新打开 \(entry.title)？"
-        let address = entry.policy == .standard ? "不注入代理" : request.target?.address ?? "待检测"
-        alert.informativeText = "\(entry.policy.label) · \(address)\n请先保存工作。只请求正常退出，15 秒内未退出将停止重启。"
-        if entry.policy == .automatic { alert.informativeText += "\n代理不可用时将按原环境打开。" }
-        alert.addButton(withTitle: "取消").keyEquivalent = "\r"
-        alert.addButton(withTitle: "重新启动").hasDestructiveAction = true
+        alert.messageText = L("退出并重新打开 {0}？", entry.title)
+        let address = entry.policy == .standard ? L("不注入代理") : request.target?.address ?? L("待检测")
+        alert.informativeText = L("{0} · {1}\n请先保存工作。只请求正常退出，15 秒内未退出将停止重启。", entry.policy.label, address)
+        if entry.policy == .automatic { alert.informativeText += L("\n代理不可用时将按原环境打开。") }
+        alert.addButton(withTitle: L("取消")).keyEquivalent = "\r"
+        alert.addButton(withTitle: L("重新启动")).hasDestructiveAction = true
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         launch(entry, restart: request) {}
