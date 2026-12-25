@@ -23,7 +23,7 @@
 
 **macOS 15 及以上 · Universal 通用版**。同一个安装包内含 Apple Silicon（arm64）和 Intel（x86_64）两个原生版本。macOS 会自动选择适合这台 Mac 的版本，无需手动选择芯片或安装 Xcode。
 
-1. 下载 [MenuGrove 通用版（Universal DMG）](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)。在 [Releases](https://github.com/ElvesYuki/menugrove/releases/latest) 页面手动下载时，选择 Assets 中名称含 `Universal` 的 DMG，例如 `MenuGrove-v0.3.0-Universal.dmg`。下载后文件名为 `MenuGrove.dmg`。`Source code` 是给开发者的源码。
+1. 下载 [MenuGrove 通用版（Universal DMG）](https://github.com/ElvesYuki/menugrove/releases/latest/download/MenuGrove.dmg)。在 [Releases](https://github.com/ElvesYuki/menugrove/releases/latest) 页面手动下载时，选择 Assets 中名称含 `Universal` 的 DMG，例如 `MenuGrove-v0.4.0-Universal.dmg`。下载后文件名为 `MenuGrove.dmg`。`Source code` 是给开发者的源码。
 2. 打开磁盘映像，把 **MenuGrove** 拖到 **Applications（应用程序）**。更新前先从 MenuGrove 面板右上角退出旧版，再替换原位置的应用，避免保留两个副本。
 3. 推出磁盘映像，从「应用程序」打开 MenuGrove。在屏幕顶部点击 CPU、内存和网速数字即可展开面板。
 
@@ -127,7 +127,7 @@ shasum -a 256 -c MenuGrove.dmg.sha256
 
 点击菜单栏数字，面板会从刘海处展开。没有刘海的 Mac 也能使用，面板位于屏幕顶部中央。搜索应用并点击对应条目，启动或切换成功后面板会自动收起。按 Esc、点击面板外部或再次点击菜单栏数字也能收起。
 
-### 为不同应用指定代理（开发版）
+### 为不同应用指定代理
 
 1. 在「管理应用与代理 → 应用」点击「代理预设」，新建预设，填写名称、HTTP 或 SOCKS5、主机、端口及可选的 `NO_PROXY`。只填写可信的代理地址。
 2. 在面板或管理窗口右键点击应用，选择「编辑代理」。选择「跟随全局」、已保存的预设或「独立地址」。独立地址可单独填写绕过列表。选择「默认启动」时不会传入这些设置。
@@ -210,15 +210,15 @@ open .build/MenuGrove.app
 
 ### 打包与发布（维护者）
 
-运行 `./scripts/package-dmg.sh v0.3.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
+运行 `./scripts/package-dmg.sh v0.4.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
 
-发布新版本前，更新 [发布说明](scripts/release-notes.md) 并将改动合入 `main`。在已同步的 `main` 上创建并推送一个未使用的版本标签（例如 `git tag v0.3.1` 和 `git push origin v0.3.1`）。推送标签会触发[自动发布工作流](.github/workflows/release.yml)，测试和安装包检查通过后将公开发布。不要移动已发布的标签。
+发布新版本前，更新 [发布说明](scripts/release-notes.md) 并将改动合入 `main`。在已同步的 `main` 上创建并推送一个未使用的版本标签（例如 `git tag v0.4.1` 和 `git push origin v0.4.1`）。推送标签会触发[自动发布工作流](.github/workflows/release.yml)，测试和安装包检查通过后将公开发布。不要移动已发布的标签。
 
-SwiftPM 首次构建会下载固定版本的 Sparkle 并核对 SHA-256。发布时，独立签名作业使用 GitHub Actions Secret `MENUGROVE_ED25519_KEY` 和官方工具，从 DMG 与同一份发布说明生成签名的 `appcast.xml`。版本号须递增，构建号沿用旧版之后的序列，例如 0.3.0 对应 4.3.0。请保护签名私钥和工作流写入权限，禁止将私钥提交到仓库。丢失密钥时须停止自动发布，通过可验证渠道手动安装带新公钥的版本。
+SwiftPM 首次构建会下载固定版本的 Sparkle 并核对 SHA-256。发布时，独立签名作业使用 GitHub Actions Secret `MENUGROVE_ED25519_KEY` 和官方工具，从 DMG 与同一份发布说明生成签名的 `appcast.xml`。版本号须递增，从 0.4.0 起构建号的首段为主版本加 5，例如 0.4.0 正式版对应 5.4.0，高于体验版的 4.4.0。请保护签名私钥和工作流写入权限，禁止将私钥提交到仓库。丢失密钥时须停止自动发布，通过可验证渠道手动安装带新公钥的版本。
 
 ## 配置与恢复
 
-已有应用在升级后继续跟随全局代理。首次向原有配置添加预设或独立地址时，MenuGrove 在配置目录额外保留 `preferences.before-app-proxies.json`，后续保存不会覆盖。降级到 v0.3.0 前请先退出 MenuGrove、另存整个配置目录，再将该快照复制为 `preferences.json`。快照之后的更改需要重新配置。
+已有应用在升级后继续跟随全局代理。首次向原有配置添加预设或独立地址时，MenuGrove 在配置目录额外保留 `preferences.before-app-proxies.json`，后续保存不会覆盖。降级到 v0.3.0 前请先退出 MenuGrove、另存整个配置目录，再将该快照复制为 `preferences.json`。快照之后的更改需要重新配置。如果原有快照已损坏，首次保存会停止。请先另存配置目录，再移走损坏的快照并重试保存。
 
 配置保存在 `~/Library/Application Support/MenuGrove/preferences.json`。旧版地址会转为手动配置，并保留原绕过列表。
 

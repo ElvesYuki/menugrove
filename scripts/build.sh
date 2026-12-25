@@ -4,11 +4,13 @@ cd "$(dirname "$0")/.."
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-version="${MENUGROVE_VERSION:-0.3.0}"
+version="${MENUGROVE_VERSION:-0.4.0}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version" >&2; exit 1; }
-# Legacy builds used CFBundleVersion 3. Keep the comparison numeric and monotonic.
+# Preserve old tags. The 0.4.0 preview already used build 4.4.0.
 [[ "$version" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || exit 1
-build_version="$((4 + ${version%%.*})).${version#*.}"
+offset=5
+if [[ "$version" =~ ^0\.[0-3]\. ]]; then offset=4; fi
+build_version="$((offset + ${version%%.*})).${version#*.}"
 public_key="$(cat scripts/update-public-key.txt)"
 [[ "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]] || exit 1
 case "${1:-}" in
