@@ -28,7 +28,7 @@ final class NetworkHealth {
         workspace.publisher(for: NSWorkspace.didWakeNotification)
             .sink { [weak self] _ in self?.wake() }.store(in: &observations)
         NotificationCenter.default.publisher(for: interfaceChanged)
-            .sink { [weak self] _ in self?.scheduleCheck() }.store(in: &observations)
+            .sink { [weak self] _ in self?.interfaceDidChange() }.store(in: &observations)
 
         let store = SCDynamicStoreCreate(nil, "MenuGrove" as CFString, { _, _, _ in
             NotificationCenter.default.post(name: interfaceChanged, object: nil)
@@ -42,7 +42,10 @@ final class NetworkHealth {
         }
         path.pathUpdateHandler = { [weak self] path in
             let offline = path.status == .unsatisfied
-            Task { @MainActor in self?.pathChanged(offline: offline) }
+            let label = offline ? "离线" : path.status != .satisfied ? "等待连接" :
+                path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.wiredEthernet) ? "以太网" :
+                path.usesInterfaceType(.cellular) ? "蜂窝网络" : "其他网络"
+            Task { @MainActor in self?.pathChanged(offline: offline, label: label) }
         }
         path.start(queue: .main)
         polling = Task { [weak self] in
@@ -50,12 +53,16 @@ final class NetworkHealth {
                 do { try await Task.sleep(for: .seconds(5), tolerance: .milliseconds(500)) }
                 catch { return }
                 guard let self else { return }
-                if !self.asleep && self.pending == nil { await self.launcher.checkHealth() }
+                if !self.asleep && self.pending == nil {
+                    await self.launcher.checkHealth()
+                    self.launcher.network.tick(self.launcher)
+                }
             }
         }
     }
 
     func sleep() {
+        launcher.network.pause(sleep: true)
         asleep = true
         pending?.cancel()
         pending = nil
@@ -63,11 +70,19 @@ final class NetworkHealth {
     }
 
     func wake() {
+        launcher.network.wake()
         asleep = false
         scheduleCheck()
     }
 
-    func pathChanged(offline: Bool) {
+    private func interfaceDidChange() {
+        guard !asleep else { return }
+        launcher.network.path(offline: launcher.offline, label: launcher.network.pathLabel)
+        scheduleCheck()
+    }
+
+    func pathChanged(offline: Bool, label: String = "网络") {
+        launcher.network.path(offline: offline, label: label)
         launcher.offline = offline
         scheduleCheck()
     }

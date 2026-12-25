@@ -33,6 +33,11 @@ struct AppActions: View {
         let pinned = model.options.pinned.contains(app.id)
         Button(pinned ? "取消置顶" : "置顶到面板", systemImage: pinned ? "pin.slash" : "pin") { model.togglePin(app.id) }
         Button("连接详情", systemImage: "network") { manage(); model.inspector = .details(app) }
+        Button("网络诊断", systemImage: "waveform.path.ecg") {
+            model.network.selectedID = app.id
+            model.managerPage = .network
+            manage()
+        }
         Button("编辑代理", systemImage: "slider.horizontal.3") { manage(); model.inspector = .edit(app) }
         if app.running != nil {
             Divider()

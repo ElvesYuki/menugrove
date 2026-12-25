@@ -18,6 +18,7 @@ extension Entry {
 @MainActor
 final class Launcher: ObservableObject {
     let monitor: MonitorState
+    let network: NetworkCenter
     private let displayFile: URL
     @Published var displayError: String?
     @Published var shortcutError: String?
@@ -51,20 +52,32 @@ final class Launcher: ObservableObject {
                         oldValue.target(for: old, global: nil) != prefs.target(for: new, global: nil)
                 }
                 if !removed.isEmpty {
+                    if removed.contains(where: { $0.id == network.selectedID }) { network.cancel() }
                     routeGeneration = UUID()
                     for app in removed { lastRoutes.removeValue(forKey: app.id) }
                 }
             }
             if !loading { save() }
             if !needsRecovery && oldValue.apps.map(\.id) != prefs.apps.map(\.id) {
-                monitor.retain(Set(prefs.apps.map(\.id)))
+                retainHistory()
                 retainPins()
             }
         }
     }
-    @Published var reachable: Bool?
+    @Published var reachable: Bool? {
+        didSet {
+            if oldValue != reachable { globalProbeChanged() }
+        }
+    }
+
+    private func globalProbeChanged() {
+        let independent = prefs.apps.contains { $0.id == network.selectedID && $0.proxy != nil }
+        network.cancel(keepManual: independent)
+    }
+
     @Published var resolved: Endpoint? {
         didSet {
+            if oldValue != resolved { globalProbeChanged() }
             if let resolved, resolved != lastEndpoint {
                 clearRoutes(keepIndependent: true)
                 lastEndpoint = resolved
@@ -102,7 +115,10 @@ final class Launcher: ObservableObject {
         let updates = values.filter { id, routes in
             !routes.isEmpty && lastRoutes[id] != routes && prefs.apps.contains { $0.id == id }
         }
-        if !updates.isEmpty { lastRoutes.merge(updates) { _, latest in latest } }
+        if !updates.isEmpty {
+            network.routes(updates, previous: lastRoutes)
+            lastRoutes.merge(updates) { _, latest in latest }
+        }
     }
 
     struct RouteController {
@@ -133,6 +149,7 @@ final class Launcher: ObservableObject {
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "MenuGrove")) {
         displayFile = directory.appending(path: "panel-options.json")
         monitor = MonitorState(directory: directory)
+        network = NetworkCenter(directory: directory)
         if FileManager.default.fileExists(atPath: displayFile.path) {
             do {
                 let value = try JSONDecoder().decode(PanelOptions.self, from: Data(contentsOf: displayFile))
@@ -157,7 +174,7 @@ final class Launcher: ObservableObject {
             storageError = "配置读取失败，已暂停编辑。恢复前会保留原文件。"
         }
         if !needsRecovery {
-            monitor.retain(Set(prefs.apps.map(\.id)))
+            retainHistory()
             retainPins()
         }
         let workspace = NSWorkspace.shared
@@ -176,7 +193,14 @@ final class Launcher: ObservableObject {
         }
     }
 
+    private func retainHistory() {
+        let ids = Set(prefs.apps.map(\.id))
+        monitor.retain(ids)
+        network.retain(ids)
+    }
+
     private func invalidate(keepIndependent: Bool = false) {
+        network.pause()
         if needsRecovery { routeController = nil; inspector = nil }
         clearRoutes(keepIndependent: keepIndependent && !needsRecovery)
         lastEndpoint = nil
@@ -193,6 +217,7 @@ final class Launcher: ObservableObject {
     }
 
     func resetNetwork() {
+        network.cancel()
         probes.invalidate()
         listener = ListenerState()
         lastProbe = nil
@@ -239,7 +264,7 @@ final class Launcher: ObservableObject {
             prefs = restored
             loading = false
             needsRecovery = false
-            monitor.retain(Set(prefs.apps.map(\.id)))
+            retainHistory()
             retainPins()
             storageError = nil
             message = fromBackup ? "已恢复备份" : "已恢复默认配置"
@@ -290,6 +315,7 @@ final class Launcher: ObservableObject {
             detail = value.source
             confirmed = value.confirmed
             reachable = value.reachable
+            network.observe(value.reachable)
         }
         return value.reachable ? value.endpoint : nil
     }
@@ -309,6 +335,7 @@ final class Launcher: ObservableObject {
             guard self.resolved == endpoint, self.reachable == true else { self.resetDiagnostic(); return }
             self.diagnosing = false
             self.measurement = result
+            self.network.record(result)
             if let result {
                 self.diagnostic = "chatgpt.com · \(result.milliseconds) ms · HTTP \(result.status)"
             } else {
