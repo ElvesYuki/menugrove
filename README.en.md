@@ -51,11 +51,11 @@ Choose a shared preset or a dedicated endpoint for individual apps. These keep t
 
 ## Customize the panel
 
-In the **v0.9.0 development build**, choose **Appearance → Language** to follow macOS or select English, Simplified Chinese, Traditional Chinese or Japanese. Quit and reopen MenuGrove to apply the choice. System dialogs and the updater may use the system language. The latest published download may predate these controls.
+In **v0.9.0**, choose **Appearance → Language** to follow macOS or select English, Simplified Chinese, Traditional Chinese or Japanese. Quit and reopen MenuGrove to apply the choice. System dialogs and the updater may use the system language.
 
 Use Appearance to select menu bar metrics, choose a compact or detailed panel and enable the optional ⌥⌘G shortcut. Type to filter apps, use ↑ and ↓ to select, Return to open and Esc to close. Right-click an app for more actions.
 
-Open Monitor to see recent trends and daily totals. The development build samples system activity roughly every second while a panel or management window is visible and every two seconds in the background. App traffic comes from macOS `nettop` and can include local proxy traffic. Totals cover observed activity while MenuGrove runs and reset at local midnight. They can miss short connections and differ from interface counters.
+Open Monitor to see recent trends and daily totals. MenuGrove samples system activity roughly every second while a panel or management window is visible and every two seconds in the background. App traffic comes from macOS `nettop` and can include local proxy traffic. Totals cover observed activity while MenuGrove runs and reset at local midnight. They can miss short connections and differ from interface counters.
 
 ## Backups and updates
 
@@ -70,7 +70,7 @@ Use Xcode 16 or later. Swift Package Manager fetches the pinned Sparkle dependen
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift test -j 3
-MENUGROVE_VERSION=0.9.0 ./scripts/build.sh
+./scripts/build.sh
 open .build/MenuGrove.app
 ```
 
