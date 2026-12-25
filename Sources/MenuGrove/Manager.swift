@@ -97,7 +97,7 @@ struct Manager: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.title).font(.headline).lineLimit(1)
                         if app.running != nil {
-                            RouteLabel(id: app.id)
+                            RouteLabel(id: app.id, entry: app)
                         } else {
                             Text(app.path).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
                         }

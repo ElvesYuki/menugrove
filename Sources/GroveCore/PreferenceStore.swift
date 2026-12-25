@@ -1,8 +1,8 @@
 import Foundation
 
 public struct PreferenceStore {
-    private let file: URL
-    private let directory: URL
+    let file: URL
+    let directory: URL
     private var backup: URL { directory.appendingPathComponent("preferences.backup.json") }
 
     public init(directory: URL) {
@@ -10,7 +10,7 @@ public struct PreferenceStore {
         file = directory.appendingPathComponent("preferences.json")
     }
 
-    private func decode(_ data: Data) throws -> Preferences {
+    func decode(_ data: Data) throws -> Preferences {
         let value = try JSONDecoder().decode(Preferences.self, from: data)
         let proxy = value.proxy
         let valid: Bool
@@ -70,6 +70,7 @@ public struct PreferenceStore {
                     try previous.write(to: snapshot, options: .atomic)
                 }
             }
+            try checkpoint(prior)
             try previous.write(to: backup, options: .atomic)
             try data.write(to: file, options: .atomic)
         } else {

@@ -16,6 +16,7 @@ private extension ProxySource {
 
 struct ProxyEditor: View {
     @EnvironmentObject var model: Launcher
+    @State private var backups = false
     @State private var draft = ProxySettings()
     @State private var port = ""
     @State private var apiPort = ""
@@ -40,6 +41,10 @@ struct ProxyEditor: View {
                 if draft != model.prefs.proxy || secret != model.token {
                     Text("尚未保存").foregroundStyle(.secondary)
                 }
+                Button("配置备份", systemImage: "clock.arrow.circlepath") { backups = true }
+                    .buttonStyle(.borderless)
+                    .disabled(draft != model.prefs.proxy || secret != model.token)
+                    .help("导出、导入或恢复应用与代理配置。请先保存当前编辑。")
             }
             Group {
                 VStack(alignment: .leading, spacing: 10) {
@@ -92,12 +97,18 @@ struct ProxyEditor: View {
                     Task { await model.refresh() }
                 }.buttonStyle(GroveAction(primary: true)).disabled(!valid)
             }
-        }.onAppear {
-            draft = model.prefs.proxy
-            port = String(draft.manual.port)
-            apiPort = String(draft.controllerPort)
-            secret = model.token
-        }
+        }.sheet(isPresented: $backups) {
+            ConfigurationBackups(onApply: reloadDraft)
+        }.onAppear { reloadDraft() }
+    }
+
+    private func reloadDraft() {
+        importID = UUID()
+        importError = ""
+        draft = model.prefs.proxy
+        port = String(draft.manual.port)
+        apiPort = String(draft.controllerPort)
+        secret = model.token
     }
 
     @ViewBuilder private var sourceFields: some View {

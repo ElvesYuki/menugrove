@@ -171,3 +171,93 @@ final class NetworkCenterTests: XCTestCase {
         XCTAssertFalse(model.network.journal.trackRoutes)
     }
 }
+
+extension NetworkCenterTests {
+    @MainActor func testExitUsesSelectedProxyAndNeverEntersReport() async throws {
+        let (model, dir) = try fixture()
+        let center = model.network
+        let recorder = CheckRecorder()
+        let info = try ExitInfo(data: Data(#"{"success":true,"ip":"192.0.2.17","country":"Fixture"}"#.utf8))
+        center.selectedID = "example.hidden.app"
+        center.queryExit(model) { endpoint in
+            _ = await recorder.measure(endpoint)
+            return info
+        }
+        for _ in 0..<100 where center.querying { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(center.exitResult, info)
+        XCTAssertFalse(DiagnosticReport(model).text.contains(info.ip))
+        XCTAssertTrue(center.journal.samples.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appending(path: "network-health.json").path))
+        center.selectedID = nil
+        XCTAssertNil(center.exitResult)
+        center.queryExit(model) { endpoint in
+            _ = await recorder.measure(endpoint)
+            return info
+        }
+        for _ in 0..<100 where center.querying { try await Task.sleep(for: .milliseconds(5)) }
+        let ports = await recorder.ports
+        XCTAssertEqual(ports, [8217,7890])
+        model.resetNetwork()
+        XCTAssertNil(center.exitDate)
+        XCTAssertNil(center.exitResult)
+    }
+
+    @MainActor func testExitCancellationOfflineAndProxyIsolation() async throws {
+        let (model, _) = try fixture()
+        let center = model.network
+        let recorder = CheckRecorder()
+        let info = try ExitInfo(data: Data(#"{"success":true,"ip":"2001:db8::1"}"#.utf8))
+        model.offline = true
+        center.queryExit(model) { ep in _ = await recorder.measure(ep); return info }
+        XCTAssertFalse(center.querying)
+        model.offline = false
+        center.selectedID = "absent"
+        center.queryExit(model) { ep in _ = await recorder.measure(ep); return info }
+        XCTAssertFalse(center.querying)
+        center.selectedID = nil
+        center.queryExit(model) { ep in
+            _ = await recorder.measure(ep)
+            try? await Task.sleep(for: .seconds(3))
+            return info
+        }
+        for _ in 0..<100 {
+            if await !recorder.ports.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        center.selectedID = "example.hidden.app"
+        try await Task.sleep(for: .milliseconds(20))
+        let ports = await recorder.ports
+        XCTAssertEqual(ports, [7890])
+        XCTAssertNil(center.exitResult)
+        XCTAssertFalse(center.querying)
+        let session = try ProxyService.diagnosticSession(Endpoint())
+        defer { session.invalidateAndCancel() }
+        XCTAssertEqual(session.configuration.proxyConfigurations.first?.allowFailover, false)
+        XCTAssertNil(session.configuration.urlCredentialStorage)
+        XCTAssertNil(session.configuration.httpCookieStorage)
+        XCTAssertNil(session.configuration.urlCache)
+    }
+
+    @MainActor func testNoDiscoveredAddressDoesNotMeanPortFailure() throws {
+        let (model, _) = try fixture()
+        var app = model.prefs.apps[0]
+        app.proxy = nil
+        model.reachable = false
+        XCTAssertEqual(model.availability(app, at: Date()), false)
+        model.resolved = nil
+        XCTAssertNil(model.availability(app, at: Date()))
+    }
+
+    @MainActor func testAddressChangeHistoryAndPortExpiry() throws {
+        let (model, _) = try fixture()
+        let app = model.prefs.apps[0]
+        let old = try XCTUnwrap(model.prefs.target(for: app, global: nil))
+        model.notePort(false, for: old)
+        XCTAssertEqual(model.availability(app, at: Date()), false)
+        XCTAssertNil(model.availability(app, at: Date().addingTimeInterval(31)))
+        model.prefs.apps[0].proxy = nil
+        XCTAssertEqual(model.previousTargets[app.id], old)
+        model.prefs.apps = []
+        XCTAssertNil(model.previousTargets[app.id])
+    }
+}
