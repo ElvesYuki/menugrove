@@ -50,6 +50,10 @@ final class Launcher: ObservableObject {
     @Published private(set) var confirmed = false
     @Published private(set) var diagnostic = ""
     @Published private(set) var diagnosing = false
+    @Published var offline = false
+    @Published private(set) var measurement: HTTPSMeasurement?
+    private var listener = ListenerState()
+    private var lastProbe: ContinuousClock.Instant?
     private let probes = ProbeCoordinator()
     private(set) var routeGeneration = UUID()
     private var lastEndpoint: Endpoint?
@@ -121,11 +125,24 @@ final class Launcher: ObservableObject {
     private func invalidate() {
         if needsRecovery { routeController = nil }
         clearRoutes()
-        probes.invalidate()
+        lastEndpoint = nil
+        resetNetwork()
+    }
+
+    private func resetDiagnostic() {
+        guard diagnosticTask != nil else { return }
         diagnosticTask?.cancel()
         diagnosticTask = nil
         diagnostic = ""
         diagnosing = false
+        measurement = nil
+    }
+
+    func resetNetwork() {
+        probes.invalidate()
+        listener = ListenerState()
+        lastProbe = nil
+        resetDiagnostic()
         resolved = nil
         reachable = nil
         confirmed = false
@@ -210,7 +227,9 @@ final class Launcher: ObservableObject {
             await ProbeResult.run(settings: settings, token: secret, running: running)
         }), !needsRecovery else { return nil }
         if request == latestRequest {
-            if value.endpoint != resolved || !value.reachable { diagnostic = "" }
+            lastProbe = .now
+            if value.endpoint != nil { _ = listener.record(value.reachable) }
+            if value.endpoint != resolved || !value.reachable { resetDiagnostic() }
             resolved = value.endpoint
             detail = value.source
             confirmed = value.confirmed
@@ -219,29 +238,49 @@ final class Launcher: ObservableObject {
         return value.reachable ? value.endpoint : nil
     }
 
-    func diagnose() {
+    func diagnose(
+        using measure: @escaping @Sendable (Endpoint) async throws -> HTTPSMeasurement = {
+            try await ProxyService.diagnose($0)
+        }
+    ) {
         guard !needsRecovery, !diagnosing, reachable == true, let endpoint = resolved else { return }
-        let id = probes.generation
+        resetDiagnostic()
         diagnosing = true
         diagnostic = "正在通过代理连接 chatgpt.com…"
         diagnosticTask = Task { [weak self] in
-            let status = try? await ProxyService.diagnose(endpoint)
-            guard let self, self.probes.generation == id, !Task.isCancelled else { return }
+            let result = try? await measure(endpoint)
+            guard !Task.isCancelled, let self else { return }
+            guard self.resolved == endpoint, self.reachable == true else { self.resetDiagnostic(); return }
             self.diagnosing = false
-            guard self.resolved == endpoint, self.reachable == true else { self.diagnostic = ""; return }
-            if let status {
-                self.diagnostic = "chatgpt.com 已响应 · HTTP \(status)（不代表 Codex 已联网）"
+            self.measurement = result
+            if let result {
+                self.diagnostic = "chatgpt.com · \(result.milliseconds) ms · HTTP \(result.status)"
             } else {
-                self.diagnostic = "HTTPS 诊断失败，请检查代理协议、分流和网络"
+                self.diagnostic = "chatgpt.com 测速失败，请检查代理协议、分流和网络"
             }
+            self.expireDiagnostic()
         }
     }
 
-    func monitor() async {
-        while !Task.isCancelled {
-            await refresh(fresh: false)
-            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+    private func expireDiagnostic() {
+        diagnosticTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            self?.resetDiagnostic()
         }
+    }
+
+    // Fast path checks only the last local listener. Rediscover on a change,
+    // or every 30 seconds for remote hosts, unknown endpoints and API updates.
+    func checkHealth() async {
+        guard !needsRecovery else { return }
+        if let lastProbe, lastProbe.duration(to: .now) < .seconds(30) {
+            guard let target = resolved ?? lastEndpoint, target.host == "127.0.0.1" else { return }
+            let generation = probes.generation
+            let available = await checkPort(target)
+            guard generation == probes.generation, self.lastProbe == lastProbe,
+                  listener.record(available), available != reachable else { return }
+        }
+        await refresh()
     }
 
     func launch(_ entry: Entry, onSuccess: @escaping @MainActor () -> Void) {
@@ -259,9 +298,15 @@ final class Launcher: ObservableObject {
         let secret = token
         Task {
             defer { launchingID = nil }
-            guard !needsRecovery, generation == probes.generation else { return }
+            guard !needsRecovery, generation == probes.generation else {
+                message = "网络或配置已变化，请重新打开应用"
+                return
+            }
             let endpoint = entry.policy == .standard ? nil : await probe(fresh: true)
-            guard !needsRecovery, generation == probes.generation else { return }
+            guard !needsRecovery, generation == probes.generation else {
+                message = "网络或配置已变化，请重新打开应用"
+                return
+            }
             guard prefs.proxy == settings, token == secret,
                   prefs.apps.contains(where: { $0.id == entry.id && $0.path == entry.path && $0.policy == entry.policy }) else {
                 message = "配置已变化，请重新启动"

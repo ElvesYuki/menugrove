@@ -24,7 +24,7 @@ struct Manager: View {
                 }.disabled(model.needsRecovery).id(model.needsRecovery)
                 Feedback()
             }.padding(22).background(Color.paper, in: RoundedRectangle(cornerRadius: 26)).padding([.trailing, .bottom], 10)
-        }.frame(width: 746).background(Color.surface).tint(Color.grove).monitorRoutes().task { await model.monitor() }
+        }.frame(width: 746).background(Color.surface).tint(Color.grove).monitorRoutes().task { await model.refresh(fresh: false) }
     }
 
     private func navigation(_ title: String, _ symbol: String, _ tab: Bool) -> some View {

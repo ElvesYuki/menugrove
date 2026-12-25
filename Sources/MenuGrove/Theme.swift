@@ -85,6 +85,7 @@ struct StatusBanner: View {
     var compact = false
     private var status: String {
         if model.needsRecovery { return "等待恢复" }
+        if model.offline { return "网络不可用" }
         if model.reachable == nil { return "正在检测" }
         if model.reachable != true { return "代理不可用" }
         return model.confirmed ? "协议已确认" : "端口可达"
@@ -93,7 +94,7 @@ struct StatusBanner: View {
         HStack {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
-                    Circle().fill(model.reachable == nil ? Color.secondary : model.reachable == true ? .grove : .orange)
+                    Circle().fill(model.offline ? .orange : model.reachable == nil ? Color.secondary : model.reachable == true ? .grove : .orange)
                         .frame(width: 9, height: 9).padding(4).background(Color.grove.opacity(0.1), in: Circle())
                     Text(status)
                         .font(.system(size: compact ? 17 : 21, weight: .bold))
@@ -108,7 +109,23 @@ struct StatusBanner: View {
                     .font(.system(size: compact ? 12 : 13, weight: .medium, design: .monospaced))
                     .lineLimit(1).truncationMode(.middle)
                     .help(model.resolved?.address ?? model.detail)
-            }.frame(maxWidth: compact ? 186 : 350, alignment: .leading)
+                if compact {
+                    Button { model.diagnose() } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "gauge.with.dots.needle.50percent")
+                            Text("chatgpt.com")
+                            if let result = model.measurement {
+                                Text(verbatim: "\(result.milliseconds) ms · HTTP \(result.status)").monospacedDigit()
+                            } else {
+                                Text(model.diagnosing ? "测速中…" : model.diagnostic.isEmpty ? "测速" : "失败 · 重试")
+                            }
+                        }.font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.85)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.reachable != true || model.diagnosing)
+                    .help("通过当前代理向 https://chatgpt.com/ 发送一次 HTTPS HEAD 请求，显示完整请求耗时")
+                }
+            }.frame(maxWidth: compact ? 260 : 350, alignment: .leading)
             Spacer()
             Button { Task { await model.refresh() } } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold))

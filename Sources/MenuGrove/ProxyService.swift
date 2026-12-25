@@ -81,7 +81,7 @@ extension ProxyService {
 
     // Explicit user action only. No account cookies, API credentials, redirects
     // or direct fallback. Even a 401/403 proves HTTPS reachability, not access.
-    static func diagnose(_ endpoint: Endpoint) async throws -> Int {
+    static func diagnose(_ endpoint: Endpoint) async throws -> HTTPSMeasurement {
         guard endpoint.valid, let port = NWEndpoint.Port(rawValue: UInt16(endpoint.port)),
               let url = URL(string: "https://chatgpt.com/") else { throw URLError(.badURL) }
         let server = NWEndpoint.hostPort(host: NWEndpoint.Host(endpoint.host), port: port)
@@ -98,8 +98,9 @@ extension ProxyService {
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
+        let start = ContinuousClock.now
         let (_, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        return http.statusCode
+        return HTTPSMeasurement(status: http.statusCode, elapsed: start.duration(to: .now))
     }
 }

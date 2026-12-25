@@ -144,9 +144,11 @@ private struct NotchIndicators: View {
         HStack(spacing: 0) {
             HStack(spacing: 5) {
                 Circle()
-                    .fill(launcher.reachable == nil ? Color.secondary : launcher.reachable == true ? .grove : .orange)
+                    .fill(launcher.offline ? .orange : launcher.reachable == nil ? Color.secondary : launcher.reachable == true ? .grove : .orange)
                     .frame(width: 6, height: 6)
-                if let reachable = launcher.reachable {
+                if launcher.offline {
+                    Text("无网络")
+                } else if let reachable = launcher.reachable {
                     Text(side >= 74 ? (reachable ? "端口可达" : "端口不可达") : (reachable ? "可达" : "不可达"))
                 } else {
                     Text("检测中")
@@ -155,7 +157,10 @@ private struct NotchIndicators: View {
             .frame(width: side)
             Spacer(minLength: 0)
             Group {
-                if let endpoint = launcher.resolved {
+                if let result = launcher.measurement {
+                    Text(verbatim: "\(result.milliseconds) ms").minimumScaleFactor(0.8)
+                        .help(launcher.diagnostic)
+                } else if let endpoint = launcher.resolved {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 5) {
                             Text(endpoint.kind.rawValue).foregroundStyle(Color.grove)
@@ -200,6 +205,7 @@ private struct NotchContent: View {
 @MainActor
 final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let launcher = Launcher()
+    private lazy var health = NetworkHealth(launcher)
     private let meter = SystemMeter()
     private var subscription: AnyCancellable?
     private var item: NSStatusItem?
@@ -217,13 +223,23 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         status.button?.action = #selector(toggle)
         status.button?.sendAction(on: .leftMouseDown)
         Updates.shared.start()
-        subscription = meter.$image.combineLatest(Updates.shared.$available).sink { [weak status] image, version in
-            status?.button?.title = version == nil ? "" : "•"
-            status?.button?.imagePosition = version == nil ? .imageOnly : .imageLeft
-            status?.button?.toolTip = version.map { "MenuGrove 新版 " + $0 + "，在管理窗口查看更新" }
-            status?.button?.image = image
-            status?.button?.setAccessibilityLabel(image.accessibilityDescription)
-        }
+        health.start()
+        let warning = launcher.$offline.combineLatest(launcher.$reachable)
+            .map { offline, port -> String? in
+                if offline { return "网络不可用" }
+                return port == false ? "代理不可用，请检查代理客户端和端口" : nil
+            }.removeDuplicates()
+        subscription = meter.$image.combineLatest(Updates.shared.$available, warning)
+            .sink { [weak status] image, version, alert in
+                guard let button = status?.button else { return }
+                let update = version.map { "MenuGrove 新版 " + $0 + "，在管理窗口查看更新" }
+                let notes = [alert, update].compactMap { $0 }
+                button.title = (alert == nil ? "" : "⚠︎") + (version == nil ? "" : "•")
+                button.imagePosition = notes.isEmpty ? .imageOnly : .imageLeft
+                button.toolTip = notes.isEmpty ? nil : notes.joined(separator: " · ")
+                button.image = image
+                button.setAccessibilityLabel(([image.accessibilityDescription].compactMap { $0 } + notes).joined(separator: "，"))
+            }
         NotificationCenter.default.addObserver(self, selector: #selector(dismiss),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }

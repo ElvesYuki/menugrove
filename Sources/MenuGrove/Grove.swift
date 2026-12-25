@@ -172,6 +172,6 @@ struct Panel: View {
                 .padding(5).background(Color.surface, in: RoundedRectangle(cornerRadius: 18)).padding(12)
             }
             Feedback().padding(.horizontal, 16).padding(.bottom, model.message.isEmpty && model.storageError == nil ? 0 : 10)
-        }.background(Color.black).tint(Color.grove).monitorRoutes().task { await model.monitor() }
+        }.background(Color.black).tint(Color.grove).monitorRoutes().task { await model.refresh(fresh: false) }
     }
 }
