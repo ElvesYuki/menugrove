@@ -96,7 +96,7 @@ final class SystemMeter: ObservableObject {
             while !Task.isCancelled {
                 let (cpu, memory, traffic, delta) = await sampler.sample()
                 launcher.monitor.tick(cpu: cpu, memory: memory, speed: traffic, delta: delta, launcher: launcher)
-                self?.image = Self.draw(cpu: cpu, memory: memory, traffic: traffic ?? Traffic())
+                self?.image = Self.preview(launcher)
                 try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(100))
             }
         }
@@ -104,34 +104,69 @@ final class SystemMeter: ObservableObject {
 
     deinit { sampling?.cancel() }
 
-    static func draw(cpu: Int?, memory: Int?, traffic: Traffic) -> NSImage {
-        let size = NSSize(width: 119, height: 22)
-        let leadingInset: CGFloat = 5
+    static func preview(_ model: Launcher) -> NSImage {
+        let state = model.monitor
+        let proxy = model.offline ? "离线" : model.reachable == nil ? "检测中" :
+            model.reachable == false ? "不可用" : model.confirmed ? "已确认" : "可达"
+        return draw(cpu: state.cpu, memory: state.memory, traffic: state.speed ?? Traffic(),
+                    metrics: model.options.metrics, total: state.today.system?.traffic.total,
+                    proxy: proxy, latency: model.measurement?.milliseconds)
+    }
+
+    static func draw(cpu: Int?, memory: Int?, traffic: Traffic, metrics: Set<MenuMetric> = PanelOptions().metrics,
+                     total: UInt64? = nil, proxy: String = "—", latency: Int? = nil) -> NSImage {
+        if metrics.isEmpty {
+            let icon = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "MenuGrove")!
+            icon.isTemplate = true
+            return icon
+        }
         let percent: (Int?) -> String = { $0.map { "\($0)%" } ?? "—" }
-        let result = NSImage(size: size, flipped: true) { _ in
-            func write(_ text: String, x: CGFloat, y: CGFloat, label: Bool = false, right: Bool = false) {
-                let attributes: [NSAttributedString.Key: Any] = [
-                    .font: label ? NSFont.systemFont(ofSize: 9, weight: .bold)
-                                 : NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
-                    .foregroundColor: NSColor.black.withAlphaComponent(label ? 0.85 : 1)
-                ]
-                let value = text as NSString
-                let origin = right ? x - value.size(withAttributes: attributes).width : x
-                value.draw(at: NSPoint(x: leadingInset + origin, y: y), withAttributes: attributes)
-            }
-            for (index, value) in [cpu, memory].enumerated() {
-                let y = CGFloat(index * 11)
-                write(index == 0 ? "CPU" : "MEM", x: 0, y: y, label: true)
-                write(percent(value), x: 54, y: y - 0.5, right: true)
-                let speed = Traffic.format(index == 0 ? traffic.received : traffic.sent)
-                // Keep both columns stationary as the number of digits changes.
-                write(index == 0 ? "↓" : "↑", x: 63, y: y - 0.5)
-                write(speed, x: 74, y: y - 0.5)
+        var labels = [String]()
+        var columns = [(width: CGFloat, lines: [(String, CGFloat, Bool, Bool)])]()
+        let stats = [(MenuMetric.cpu, "CPU", cpu), (.memory, "MEM", memory)].filter { metrics.contains($0.0) }
+        labels += stats.map { $0.0.rawValue + " " + percent($0.2) }
+        if stats.count == 2 {
+            columns.append((54, [("CPU", 0, true, false), (percent(cpu), 54, false, true),
+                                 ("MEM", 0, true, false), (percent(memory), 54, false, true)]))
+        } else if let stat = stats.first {
+            columns.append((31, [(stat.1, 0, true, false), (percent(stat.2), 0, false, false)]))
+        }
+        if metrics.contains(.speed) {
+            let down = Traffic.format(traffic.received), up = Traffic.format(traffic.sent)
+            labels += ["下载 " + down, "上传 " + up]
+            columns.append((46, [("↓", 0, false, false), (down, 11, false, false),
+                                 ("↑", 0, false, false), (up, 11, false, false)]))
+        }
+        func add(_ metric: MenuMetric, _ title: String, _ value: String, _ width: CGFloat) {
+            guard metrics.contains(metric) else { return }
+            labels.append(metric.rawValue + " " + value)
+            columns.append((width, [(title, 0, true, false), (value, 0, false, false)]))
+        }
+        add(.today, "今日", total.map { String(Traffic.format($0).dropLast(2)) } ?? "—", 36)
+        add(.proxy, "代理", proxy, 32)
+        add(.latency, "延迟", latency.map { $0 > 9999 ? ">9.9s" : "\($0)ms" } ?? "—", 42)
+        let width = 10 + columns.reduce(CGFloat(0)) { $0 + $1.width } + CGFloat(columns.count - 1) * 9
+        let layout = columns
+        let result = NSImage(size: NSSize(width: width, height: 22), flipped: true) { _ in
+            var x: CGFloat = 5
+            for column in layout {
+                for (index, line) in column.lines.enumerated() {
+                    let (text, offset, label, right) = line
+                    let attributes: [NSAttributedString.Key: Any] = [
+                        .font: label ? NSFont.systemFont(ofSize: 9, weight: .bold)
+                                     : NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+                        .foregroundColor: NSColor.black.withAlphaComponent(label ? 0.85 : 1)
+                    ]
+                    let origin = x + offset - (right ? (text as NSString).size(withAttributes: attributes).width : 0)
+                    let row = index / (column.lines.count / 2)
+                    (text as NSString).draw(at: NSPoint(x: origin, y: CGFloat(row * 11) - (label ? 0 : 0.5)), withAttributes: attributes)
+                }
+                x += column.width + 9
             }
             return true
         }
         result.isTemplate = true
-        result.accessibilityDescription = "CPU \(percent(cpu))，内存 \(percent(memory))，下载 \(Traffic.format(traffic.received))，上传 \(Traffic.format(traffic.sent))"
+        result.accessibilityDescription = labels.joined(separator: "，")
         return result
     }
 }

@@ -14,7 +14,7 @@ private final class NotchWindow: NSPanel {
         if moving {
             switch event.type {
             case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
-                 .otherMouseDown, .otherMouseUp, .scrollWheel, .keyDown:
+                 .otherMouseDown, .otherMouseUp, .scrollWheel:
                 return
             default: break
             }
@@ -188,9 +188,11 @@ private struct NotchContent: View {
     let overlap: CGFloat
     let launch: (Entry) -> Void
     let manage: () -> Void
+    let navigation: PanelNavigation
+    let rowLimit: Int
     let resize: (CGSize) -> Void
     var body: some View {
-        Panel(manage: manage, launch: launch, narrow: width < 365)
+        Panel(manage: manage, launch: launch, narrow: width < 365, navigation: navigation, rowLimit: rowLimit)
             .frame(width: width)
             .padding(.top, overlap + 10)
             .padding(.bottom, 4)
@@ -205,6 +207,7 @@ private struct NotchContent: View {
 @MainActor
 final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let launcher = Launcher()
+    private let hotKey = PanelHotKey()
     private lazy var health = NetworkHealth(launcher)
     private lazy var meter = SystemMeter(launcher: launcher)
     private var subscription: AnyCancellable?
@@ -216,7 +219,10 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var local: Any?
     private var manager: NSWindow?
 
-    func applicationWillTerminate(_ notification: Notification) { launcher.monitor.flush() }
+    func applicationWillTerminate(_ notification: Notification) {
+        hotKey.stop()
+        launcher.monitor.flush()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -224,6 +230,9 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         status.button?.target = self
         status.button?.action = #selector(toggle)
         status.button?.sendAction(on: .leftMouseDown)
+        hotKey.toggle = { [weak self] in self?.toggle() }
+        launcher.registerShortcut = { [weak self] in self?.hotKey.register($0) ?? false }
+        launcher.applyShortcut()
         Updates.shared.start()
         health.start()
         let warning = launcher.$offline.combineLatest(launcher.$reachable)
@@ -289,14 +298,18 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 window?.setFrame(frame, display: true)
             }
         }
+        let navigation = PanelNavigation()
+        let detailed = launcher.options.detailed
+        let room = screen.visibleFrame.height - (detailed ? 312 : 204)
+        let limit = max(1, min(7, Int(room / (detailed ? 58 : 42))))
         let content = NotchContent(width: width, overlap: overlap, launch: { [weak self, weak window] entry in
-            guard let self, let window, self.panel === window, !window.moving else { return }
+            guard let self, let window, self.panel === window, !self.closing else { return }
             let session = self.transition
             self.launcher.launch(entry) { [weak self] in
                 guard let self, self.transition == session else { return }
                 self.dismiss()
             }
-        }, manage: { [weak self] in self?.showManager() }, resize: resize)
+        }, manage: { [weak self] in self?.showManager() }, navigation: navigation, rowLimit: limit, resize: resize)
         let host = NSHostingView(rootView: content.environmentObject(launcher))
         let size = host.fittingSize
         host.sizingOptions = []
@@ -333,10 +346,11 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             guard let self else { return event }
             if event.type == .keyDown {
-                if event.window === self.panel, event.keyCode == 53 {
-                    self.dismiss()
-                    return nil
-                }
+                guard let panel = self.panel, event.window === panel else { return event }
+                if self.closing { return nil }
+                if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
+                if event.keyCode == 53 { self.dismiss(); return nil }
+                if navigation.handle(event, model: self.launcher) { return nil }
             } else if event.window !== self.panel && event.window !== self.item?.button?.window {
                 self.dismiss()
             }

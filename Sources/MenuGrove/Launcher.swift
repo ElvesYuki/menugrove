@@ -18,6 +18,21 @@ extension Entry {
 @MainActor
 final class Launcher: ObservableObject {
     let monitor: MonitorState
+    private let displayFile: URL
+    @Published var displayError: String?
+    @Published var shortcutError: String?
+    var registerShortcut: ((PanelShortcut?) -> Bool)?
+    @Published var options = PanelOptions() {
+        didSet {
+            guard options != oldValue else { return }
+            if options.enabled != oldValue.enabled || options.shortcut != oldValue.shortcut { applyShortcut() }
+            do {
+                try FileManager.default.createDirectory(at: displayFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try JSONEncoder().encode(options).write(to: displayFile, options: .atomic)
+                displayError = nil
+            } catch { displayError = "个性化设置暂时无法保存。" }
+        }
+    }
     @Published var managerPage = ManagerPage.apps
     @Published var prefs = Preferences() {
         didSet {
@@ -43,6 +58,7 @@ final class Launcher: ObservableObject {
             if !loading { save() }
             if !needsRecovery && oldValue.apps.map(\.id) != prefs.apps.map(\.id) {
                 monitor.retain(Set(prefs.apps.map(\.id)))
+                retainPins()
             }
         }
     }
@@ -115,7 +131,15 @@ final class Launcher: ObservableObject {
     var hasBackup: Bool { store.hasBackup }
 
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "MenuGrove")) {
+        displayFile = directory.appending(path: "panel-options.json")
         monitor = MonitorState(directory: directory)
+        if FileManager.default.fileExists(atPath: displayFile.path) {
+            do {
+                let value = try JSONDecoder().decode(PanelOptions.self, from: Data(contentsOf: displayFile))
+                guard PanelHotKey.letters.contains(value.shortcut.letter) else { throw CocoaError(.fileReadCorruptFile) }
+                _options = Published(initialValue: value)
+            } catch { displayError = "个性化设置无法读取，暂用默认设置。修改后会重新保存。" }
+        }
         store = PreferenceStore(directory: directory)
         do {
             if let saved = try store.load() {
@@ -132,7 +156,10 @@ final class Launcher: ObservableObject {
             invalidate()
             storageError = "配置读取失败，已暂停编辑。恢复前会保留原文件。"
         }
-        if !needsRecovery { monitor.retain(Set(prefs.apps.map(\.id))) }
+        if !needsRecovery {
+            monitor.retain(Set(prefs.apps.map(\.id)))
+            retainPins()
+        }
         let workspace = NSWorkspace.shared
         for event in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             workspace.notificationCenter.publisher(for: event)
@@ -213,6 +240,7 @@ final class Launcher: ObservableObject {
             loading = false
             needsRecovery = false
             monitor.retain(Set(prefs.apps.map(\.id)))
+            retainPins()
             storageError = nil
             message = fromBackup ? "已恢复备份" : "已恢复默认配置"
             if restored.proxy.source == .controller { message += "，如需密钥请重新填写" }

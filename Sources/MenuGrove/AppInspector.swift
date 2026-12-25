@@ -30,6 +30,8 @@ struct AppActions: View {
 
     var body: some View {
         Button("打开", systemImage: "arrow.up.right", action: open)
+        let pinned = model.options.pinned.contains(app.id)
+        Button(pinned ? "取消置顶" : "置顶到面板", systemImage: pinned ? "pin.slash" : "pin") { model.togglePin(app.id) }
         Button("连接详情", systemImage: "network") { manage(); model.inspector = .details(app) }
         Button("编辑代理", systemImage: "slider.horizontal.3") { manage(); model.inspector = .edit(app) }
         if app.running != nil {

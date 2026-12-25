@@ -5,7 +5,7 @@ struct Manager: View {
     @EnvironmentObject var model: Launcher
     @State private var targeted = false
     private var proxyTab: Bool { model.managerPage == .proxy }
-    private var monitoring: Bool { model.managerPage == .monitor }
+    private var showingOverlay: Bool { model.managerPage == .monitor || model.managerPage == .appearance }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -14,6 +14,13 @@ struct Manager: View {
                 navigation("应用", "square.grid.2x2.fill", .apps)
                 navigation("代理", "network", .proxy)
                 navigation("监控", "chart.xyaxis.line", .monitor)
+                navigation("个性化", "paintpalette", .appearance)
+                    .overlay(alignment: .topTrailing) {
+                        if model.shortcutError != nil || model.displayError != nil {
+                            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                                .allowsHitTesting(false)
+                        }
+                    }
                 Spacer()
                 UpdateControls()
                 LoginItem().padding(.bottom, 22)
@@ -25,9 +32,10 @@ struct Manager: View {
                         applications.opacity(proxyTab ? 0 : 1).disabled(proxyTab).allowsHitTesting(!proxyTab).accessibilityHidden(proxyTab)
                         ProxyEditor().opacity(proxyTab ? 1 : 0).disabled(!proxyTab).allowsHitTesting(proxyTab).accessibilityHidden(!proxyTab)
                     }.disabled(model.needsRecovery).id(model.needsRecovery)
-                }.disabled(monitoring).opacity(monitoring ? 0 : 1).accessibilityHidden(monitoring).allowsHitTesting(!monitoring)
+                }.disabled(showingOverlay).opacity(showingOverlay ? 0 : 1).accessibilityHidden(showingOverlay).allowsHitTesting(!showingOverlay)
                 .overlay {
-                    if monitoring { MonitorView(state: model.monitor).disabled(model.needsRecovery) }
+                    if model.managerPage == .monitor { MonitorView(state: model.monitor).disabled(model.needsRecovery) }
+                    if model.managerPage == .appearance { Personalization() }
                 }
                 Feedback()
             }.padding(22).background(Color.paper, in: RoundedRectangle(cornerRadius: 26)).padding([.trailing, .bottom], 10)
@@ -78,7 +86,12 @@ struct Manager: View {
             ForEach($model.prefs.apps) { $app in
                 HStack(spacing: 10) {
                     Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).help("拖动排序")
-                    Icon(entry: app)
+                    Icon(entry: app).overlay(alignment: .bottomTrailing) {
+                        if model.options.pinned.contains(app.id) {
+                            Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.grove)
+                                .padding(3).background(Color.surface, in: Circle())
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.title).font(.headline).lineLimit(1)
                         if app.running != nil {

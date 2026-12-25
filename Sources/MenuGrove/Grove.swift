@@ -62,6 +62,8 @@ struct Feedback: View {
 private struct LaunchRow: View {
     @EnvironmentObject var model: Launcher
     @State private var hovered = false
+    @State private var targeted = false
+    let navigation: PanelNavigation
     let app: Entry
     let manage: () -> Void
     let launch: (Entry) -> Void
@@ -69,20 +71,30 @@ private struct LaunchRow: View {
 
     var body: some View {
         let running = app.running != nil
+        let detailed = model.options.detailed
+        let selected = navigation.selection == app.id
+        let pinned = model.options.pinned.contains(app.id)
         Button { launch(app) } label: {
             HStack(spacing: narrow ? 4 : 10) {
                 Icon(entry: app)
+                    .scaleEffect(detailed ? 1 : 0.82)
+                    .overlay(alignment: .bottomTrailing) {
+                        if pinned {
+                            Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Color.grove)
+                                .padding(3).background(Color.surface, in: Circle())
+                        }
+                    }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.title).font(.headline).lineLimit(1)
-                    if running {
+                    if detailed && running {
                         RouteLabel(id: app.id)
-                    } else {
+                    } else if detailed {
                         Label(app.policy.label, systemImage: app.policy.symbol)
                             .font(.caption.weight(.medium)).foregroundStyle(app.policy.tone)
                     }
                 }
                 Spacer(minLength: 0)
-                if running {
+                if running && detailed {
                     AppSpeed(speed: model.monitor.apps[app.id]?.speed).fixedSize()
                 }
                 if model.launchingID == app.id {
@@ -95,12 +107,19 @@ private struct LaunchRow: View {
                         .font(.callout).foregroundStyle(hovered ? Color.grove : .secondary)
                 }
             }
-            .padding(.horizontal, 10).frame(height: 58)
-            .background(Color.grove.opacity(hovered ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 9))
+            .padding(.horizontal, 10).frame(height: detailed ? 58 : 42)
+            .background(Color.grove.opacity(targeted ? 0.25 : selected ? 0.18 : hovered ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(model.launchingID != nil)
         .onHover { hovered = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(pinned ? "已置顶" : "")
+        .draggable(navigation.payload(for: app.id)) { Icon(entry: app) }
+        .dropDestination(for: String.self) { items, _ in
+            guard items.count == 1, let payload = items.first else { return false }
+            return navigation.move(payload, onto: app.id, model: model)
+        } isTargeted: { targeted = $0 }
         .contextMenu { AppActions(app: app, manage: manage, open: { launch(app) }) }
     }
 }
@@ -110,7 +129,10 @@ struct Panel: View {
     let manage: () -> Void
     let launch: (Entry) -> Void
     var narrow = false
-    @State private var query = ""
+    @Bindable var navigation: PanelNavigation
+    var rowLimit = 7
+    @FocusState private var searching: Bool
+    private var query: String { navigation.query }
 
     private func headerButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -127,7 +149,8 @@ struct Panel: View {
     }
 
     var body: some View {
-        let apps = model.prefs.apps.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+        let apps = navigation.entries(model)
+        let detailed = model.options.detailed
         VStack(spacing: 0) {
             HStack {
                 GroveMark().frame(width: 28, height: 28)
@@ -139,14 +162,24 @@ struct Panel: View {
                     headerButton("退出 MenuGrove", "power") { NSApp.terminate(nil) }
                 }
             }.frame(height: 28).padding(16)
-            StatusBanner(compact: true, narrow: narrow).padding(.horizontal, 12).padding(.bottom, 12)
+            if detailed {
+                StatusBanner(compact: true, narrow: narrow).padding(.horizontal, 12).padding(.bottom, 9)
+                PanelTrend(state: model.monitor).padding(.horizontal, 20).padding(.bottom, 10)
+            } else {
+                HStack(spacing: 7) {
+                    Circle().fill(model.reachable == true && !model.offline ? Color.grove : .orange).frame(width: 7, height: 7)
+                    Text(model.offline ? "网络不可用" : model.reachable == true ? "全局端口可达" : model.reachable == false ? "全局代理不可用" : "正在检测")
+                    Spacer()
+                    Text(model.resolved?.address ?? "").monospacedDigit().lineLimit(1).truncationMode(.middle)
+                }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.bottom, 12)
+            }
 
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("搜索应用", text: $query).textFieldStyle(.plain)
-                    .onSubmit { if !model.needsRecovery, let first = apps.first { launch(first) } }
+                TextField("搜索应用", text: $navigation.query).textFieldStyle(.plain).focused($searching)
+                    .onSubmit { if !model.needsRecovery, let target = navigation.target(model) { launch(target) } }
                 if !query.isEmpty {
-                    Button("清空搜索", systemImage: "xmark.circle.fill") { query = "" }
+                    Button("清空搜索", systemImage: "xmark.circle.fill") { navigation.query = ""; searching = true }
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 }
             }.disabled(model.needsRecovery).padding(11).background(Color.surface, in: Capsule())
@@ -162,22 +195,26 @@ struct Panel: View {
                     if query.isEmpty {
                         Button("选择应用…") { model.choose() }
                     } else {
-                        Button("清空搜索") { query = "" }.buttonStyle(.link)
+                        Button("清空搜索") { navigation.query = ""; searching = true }.buttonStyle(.link)
                     }
                 }.frame(height: 132)
             } else {
-                Group {
-                    if apps.count <= 7 {
-                        VStack(spacing: 0) {
-                            ForEach(apps) { LaunchRow(app: $0, manage: manage, launch: launch, narrow: narrow) }
-                        }
-                    } else {
-                        ScrollView {
-                            LazyVStack(spacing: 0) {
-                                ForEach(apps) { LaunchRow(app: $0, manage: manage, launch: launch, narrow: narrow) }
+                ScrollViewReader { reader in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(apps) { app in
+                                LaunchRow(navigation: navigation, app: app, manage: manage, launch: launch, narrow: narrow)
+                                    .id(app.id)
                             }
-                        }.frame(height: 7 * 58)
-                    }
+                        }
+                    }.frame(height: CGFloat(min(rowLimit, apps.count) * (detailed ? 58 : 42)))
+                        .scrollDisabled(apps.count <= rowLimit)
+                        .onChange(of: navigation.selection) { _, id in
+                            if let id { reader.scrollTo(id) }
+                        }
+                        .onChange(of: query) { _, _ in
+                            if let id = apps.first?.id { reader.scrollTo(id, anchor: .top) }
+                        }
                 }
                 .padding(5).background(Color.surface, in: RoundedRectangle(cornerRadius: 18)).padding(12)
             }
@@ -187,7 +224,7 @@ struct Panel: View {
             }
             Feedback().padding(.horizontal, 16).padding(.bottom, model.message.isEmpty && model.storageError == nil ? 0 : 10)
         }.background(Color.black).tint(Color.grove)
-        .onAppear { model.monitor.visibility(true) }
+        .onAppear { model.monitor.visibility(true); searching = true }
         .onDisappear { model.monitor.visibility(false) }
         .monitorRoutes().task { await model.refresh(fresh: false) }
     }

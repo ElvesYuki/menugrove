@@ -2,7 +2,7 @@ import Charts
 import GroveCore
 import SwiftUI
 
-enum ManagerPage { case apps, proxy, monitor }
+enum ManagerPage { case apps, proxy, monitor, appearance }
 
 private enum Ranking: String, CaseIterable {
     case rate = "网速", volume = "今日流量", cpu = "CPU", memory = "内存"
@@ -48,7 +48,7 @@ private extension Array where Element == SpeedPoint {
     }
 }
 
-private struct SpeedChart: View {
+struct SpeedChart: View {
     let points: [SpeedPoint]
     var body: some View {
         let end = points.last?.time ?? Date()
@@ -214,5 +214,20 @@ struct MonitorView: View {
                 Text(volume(sample?.memory)).frame(width: 84, alignment: .trailing)
             }.font(.callout.monospacedDigit()).frame(height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).help("查看连接和资源用量。CPU 以一个逻辑核心为 100%。")
+    }
+}
+
+struct PanelTrend: View {
+    let state: MonitorState
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("↓ " + rate(state.speed?.received)).foregroundStyle(Color.grove)
+                Text("↑ " + rate(state.speed?.sent)).foregroundStyle(.orange)
+            }.font(.caption.monospacedDigit().weight(.medium)).frame(width: 68, alignment: .leading)
+            SpeedChart(points: state.history).frame(height: 26)
+            Text("\(state.history.windowSeconds) 秒").font(.caption2).foregroundStyle(.secondary)
+        }.help("整机网速趋势，绿色为下载，橙色为上传")
     }
 }
