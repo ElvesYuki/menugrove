@@ -15,7 +15,7 @@
 
 - **对原应用无侵入。** MenuGrove 通过 macOS 原生接口打开你已安装的 `Codex.app`，只在启动时传入代理环境变量。无需修改应用文件、重新签名或更改系统代理。
 - **打开后照常使用。** 从 MenuGrove 菜单栏面板点一下 Codex，你会看到熟悉的 Codex 界面，Dock 里也保留原来的应用图标。之后可以照常用 Dock 或 ⌘Tab 切换。
-- **MenuGrove 在后台常驻。** 它只在菜单栏显示系统指标，不占用 Dock 位置。启动成功后面板自动收起，退出 MenuGrove 也不会关闭已经打开的 Codex。
+- **MenuGrove 在后台常驻。** 菜单栏显示系统指标和[网络异常提醒](#网络健康与断连提醒)，不占用 Dock 位置。启动成功后面板自动收起，退出 MenuGrove 也不会关闭已经打开的 Codex。
 
 [![MenuGrove 菜单栏面板，显示代理端口、实时系统指标和应用列表。图中以 ChatGPT 为例。](docs/media/panel.png)](docs/media/demo.mp4)
 
@@ -201,11 +201,11 @@ open .build/MenuGrove.app
 
 ### 打包与发布（维护者）
 
-运行 `./scripts/package-dmg.sh v0.2.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
+运行 `./scripts/package-dmg.sh v0.3.0` 可在 `.build/dist/` 生成通用 DMG 和 SHA-256 文件。脚本从版本标签读取应用版本，分别编译两个架构，合并签名后挂载验证。
 
-发布新版本前，更新 [发布说明](scripts/release-notes.md) 并将改动合入 `main`。在已同步的 `main` 上创建并推送一个未使用的版本标签（例如 `git tag v0.2.1` 和 `git push origin v0.2.1`）。推送标签会触发[自动发布工作流](.github/workflows/release.yml)，测试和安装包检查通过后将公开发布。不要移动已发布的标签。
+发布新版本前，更新 [发布说明](scripts/release-notes.md) 并将改动合入 `main`。在已同步的 `main` 上创建并推送一个未使用的版本标签（例如 `git tag v0.3.1` 和 `git push origin v0.3.1`）。推送标签会触发[自动发布工作流](.github/workflows/release.yml)，测试和安装包检查通过后将公开发布。不要移动已发布的标签。
 
-SwiftPM 首次构建会下载固定版本的 Sparkle 并核对 SHA-256。发布时，独立签名作业使用 GitHub Actions Secret `MENUGROVE_ED25519_KEY` 和官方工具，从 DMG 与同一份发布说明生成签名的 `appcast.xml`。版本号须递增，构建号沿用旧版之后的序列，例如 0.2.0 对应 4.2.0。请保护签名私钥和工作流写入权限，禁止将私钥提交到仓库。丢失密钥时须停止自动发布，通过可验证渠道手动安装带新公钥的版本。
+SwiftPM 首次构建会下载固定版本的 Sparkle 并核对 SHA-256。发布时，独立签名作业使用 GitHub Actions Secret `MENUGROVE_ED25519_KEY` 和官方工具，从 DMG 与同一份发布说明生成签名的 `appcast.xml`。版本号须递增，构建号沿用旧版之后的序列，例如 0.3.0 对应 4.3.0。请保护签名私钥和工作流写入权限，禁止将私钥提交到仓库。丢失密钥时须停止自动发布，通过可验证渠道手动安装带新公钥的版本。
 
 ## 配置与恢复
 
