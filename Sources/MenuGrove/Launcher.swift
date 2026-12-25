@@ -17,6 +17,8 @@ extension Entry {
 
 @MainActor
 final class Launcher: ObservableObject {
+    let monitor: MonitorState
+    @Published var managerPage = ManagerPage.apps
     @Published var prefs = Preferences() {
         didSet {
             if oldValue.proxy != prefs.proxy {
@@ -39,6 +41,9 @@ final class Launcher: ObservableObject {
                 }
             }
             if !loading { save() }
+            if !needsRecovery && oldValue.apps.map(\.id) != prefs.apps.map(\.id) {
+                monitor.retain(Set(prefs.apps.map(\.id)))
+            }
         }
     }
     @Published var reachable: Bool?
@@ -110,6 +115,7 @@ final class Launcher: ObservableObject {
     var hasBackup: Bool { store.hasBackup }
 
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "MenuGrove")) {
+        monitor = MonitorState(directory: directory)
         store = PreferenceStore(directory: directory)
         do {
             if let saved = try store.load() {
@@ -126,11 +132,19 @@ final class Launcher: ObservableObject {
             invalidate()
             storageError = "配置读取失败，已暂停编辑。恢复前会保留原文件。"
         }
+        if !needsRecovery { monitor.retain(Set(prefs.apps.map(\.id))) }
         let workspace = NSWorkspace.shared
         for event in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             workspace.notificationCenter.publisher(for: event)
                 .receive(on: RunLoop.main)
-                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .sink { [weak self] notification in
+                    guard let self else { return }
+                    if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                       let id = app.bundleIdentifier, prefs.apps.contains(where: { $0.id == id }) {
+                        monitor.processChanged(id)
+                    }
+                    objectWillChange.send()
+                }
                 .store(in: &observations)
         }
     }
@@ -198,6 +212,7 @@ final class Launcher: ObservableObject {
             prefs = restored
             loading = false
             needsRecovery = false
+            monitor.retain(Set(prefs.apps.map(\.id)))
             storageError = nil
             message = fromBackup ? "已恢复备份" : "已恢复默认配置"
             if restored.proxy.source == .controller { message += "，如需密钥请重新填写" }

@@ -65,11 +65,12 @@ private struct LaunchRow: View {
     let app: Entry
     let manage: () -> Void
     let launch: (Entry) -> Void
+    var narrow = false
 
     var body: some View {
         let running = app.running != nil
         Button { launch(app) } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: narrow ? 4 : 10) {
                 Icon(entry: app)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.title).font(.headline).lineLimit(1)
@@ -80,11 +81,17 @@ private struct LaunchRow: View {
                             .font(.caption.weight(.medium)).foregroundStyle(app.policy.tone)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
+                if running {
+                    AppSpeed(speed: model.monitor.apps[app.id]?.speed).fixedSize()
+                }
                 if model.launchingID == app.id {
                     ProgressView().controlSize(.small)
                 } else {
-                    Label("打开", systemImage: running ? "macwindow.on.rectangle" : "arrow.up.right").fixedSize()
+                    HStack(spacing: 5) {
+                        if !narrow { Image(systemName: running ? "macwindow.on.rectangle" : "arrow.up.right") }
+                        Text("打开")
+                    }.fixedSize()
                         .font(.callout).foregroundStyle(hovered ? Color.grove : .secondary)
                 }
             }
@@ -102,6 +109,7 @@ struct Panel: View {
     @EnvironmentObject var model: Launcher
     let manage: () -> Void
     let launch: (Entry) -> Void
+    var narrow = false
     @State private var query = ""
 
     private func headerButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
@@ -131,7 +139,7 @@ struct Panel: View {
                     headerButton("退出 MenuGrove", "power") { NSApp.terminate(nil) }
                 }
             }.frame(height: 28).padding(16)
-            StatusBanner(compact: true).padding(.horizontal, 12).padding(.bottom, 12)
+            StatusBanner(compact: true, narrow: narrow).padding(.horizontal, 12).padding(.bottom, 12)
 
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -161,19 +169,26 @@ struct Panel: View {
                 Group {
                     if apps.count <= 7 {
                         VStack(spacing: 0) {
-                            ForEach(apps) { LaunchRow(app: $0, manage: manage, launch: launch) }
+                            ForEach(apps) { LaunchRow(app: $0, manage: manage, launch: launch, narrow: narrow) }
                         }
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 0) {
-                                ForEach(apps) { LaunchRow(app: $0, manage: manage, launch: launch) }
+                                ForEach(apps) { LaunchRow(app: $0, manage: manage, launch: launch, narrow: narrow) }
                             }
                         }.frame(height: 7 * 58)
                     }
                 }
                 .padding(5).background(Color.surface, in: RoundedRectangle(cornerRadius: 18)).padding(12)
             }
+            MonitorFooter(state: model.monitor) {
+                model.managerPage = .monitor
+                manage()
+            }
             Feedback().padding(.horizontal, 16).padding(.bottom, model.message.isEmpty && model.storageError == nil ? 0 : 10)
-        }.background(Color.black).tint(Color.grove).monitorRoutes().task { await model.refresh(fresh: false) }
+        }.background(Color.black).tint(Color.grove)
+        .onAppear { model.monitor.visibility(true) }
+        .onDisappear { model.monitor.visibility(false) }
+        .monitorRoutes().task { await model.refresh(fresh: false) }
     }
 }

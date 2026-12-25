@@ -83,6 +83,7 @@ private struct Ridge: View {
 struct StatusBanner: View {
     @EnvironmentObject var model: Launcher
     var compact = false
+    var narrow = false
     private var status: String {
         if model.needsRecovery { return "等待恢复" }
         if model.offline { return "网络不可用" }
@@ -99,7 +100,7 @@ struct StatusBanner: View {
                     Text((model.prefs.apps.contains { $0.proxy != nil } ? "全局 · " : "") + status)
                         .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                         .font(.system(size: compact ? 17 : 21, weight: .bold))
-                    if model.resolved != nil {
+                    if model.resolved != nil && !narrow {
                         Text(model.detail).font(compact ? .caption : .callout).lineLimit(1).help(model.detail)
                     }
                 }

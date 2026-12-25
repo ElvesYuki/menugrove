@@ -2,6 +2,7 @@ import AppKit
 import GroveCore
 
 private struct Snapshot {
+    let date = Date()
     let time = ProcessInfo.processInfo.systemUptime
     let cpu: (busy: UInt32, idle: UInt32)?
     let memory: Int?
@@ -64,18 +65,22 @@ private struct Snapshot {
 private actor MeterSampler {
     private var previous: Snapshot?
 
-    func sample() -> (Int?, Int?, Traffic) {
+    func sample() -> (Int?, Int?, Traffic?, Traffic?) {
         let now = Snapshot()
         defer { previous = now }
-        guard let last = previous else { return (nil, now.memory, Traffic()) }
+        guard let last = previous else { return (nil, now.memory, nil, nil) }
         var load: Int?
         if let a = last.cpu, let b = now.cpu {
             let busy = Double(b.busy &- a.busy)
             let total = busy + Double(b.idle &- a.idle)
             if total > 0 { load = Int((busy * 100 / total).rounded()) }
         }
-        let rate = Traffic.rate(from: last.interfaces, to: now.interfaces, seconds: now.time - last.time)
-        return (load, now.memory, rate)
+        let elapsed = now.time - last.time
+        guard elapsed > 0, elapsed < 5, now.date.timeIntervalSince(last.date) < 5,
+              let delta = Traffic.delta(from: last.interfaces, to: now.interfaces) else {
+            return (load, now.memory, nil, nil)
+        }
+        return (load, now.memory, delta.perSecond(elapsed), delta)
     }
 }
 
@@ -84,13 +89,14 @@ final class SystemMeter: ObservableObject {
     @Published private(set) var image: NSImage
     private var sampling: Task<Void, Never>?
 
-    init() {
+    init(launcher: Launcher) {
         image = Self.draw(cpu: nil, memory: nil, traffic: Traffic())
         sampling = Task { [weak self] in
             let sampler = MeterSampler()
             while !Task.isCancelled {
-                let (cpu, memory, traffic) = await sampler.sample()
-                self?.image = Self.draw(cpu: cpu, memory: memory, traffic: traffic)
+                let (cpu, memory, traffic, delta) = await sampler.sample()
+                launcher.monitor.tick(cpu: cpu, memory: memory, speed: traffic, delta: delta, launcher: launcher)
+                self?.image = Self.draw(cpu: cpu, memory: memory, traffic: traffic ?? Traffic())
                 try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(100))
             }
         }

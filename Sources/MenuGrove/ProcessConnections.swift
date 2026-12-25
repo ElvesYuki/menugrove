@@ -11,7 +11,22 @@ struct ProcessConnections {
 
     init(roots: [String: String], endpoints: [String: Endpoint]) {
         var paths = [String]()
+        var linked = Set<String>()
         var candidates = [String: Set<String>]()
+        Self.forEachProcess { pid, path in
+            paths.append(path)
+            guard let id = RouteOwners.owner(of: path, roots: roots), let endpoint = endpoints[id] else { return }
+            for source in Self.matches(pid, endpoint) {
+                linked.insert(id)
+                candidates[source, default: []].insert(id)
+            }
+        }
+        connected = linked
+        owners = RouteOwners(roots: roots, processes: paths)
+        sources = candidates.compactMapValues { $0.count == 1 ? $0.first : nil }
+    }
+
+    static func forEachProcess(_ visit: (Int32, String) -> Void) {
         let count = max(0, Int(proc_listallpids(nil, 0)))
         var pids = [Int32](repeating: 0, count: count + 256)
         let length = Int32(pids.count * MemoryLayout<Int32>.stride)
@@ -20,15 +35,8 @@ struct ProcessConnections {
         for pid in pids.prefix(max(0, Int(found))) where pid > 0 {
             guard proc_pidpath(pid, &buffer, 4096) > 0 else { continue }
             let path = buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-            paths.append(path)
-            guard let id = RouteOwners.owner(of: path, roots: roots), let endpoint = endpoints[id] else { continue }
-            for source in Self.matches(pid, endpoint) {
-                connected.insert(id)
-                candidates[source, default: []].insert(id)
-            }
+            visit(pid, path)
         }
-        owners = RouteOwners(roots: roots, processes: paths)
-        sources = candidates.compactMapValues { $0.count == 1 ? $0.first : nil }
     }
 
     private static func matches(_ pid: Int32, _ endpoint: Endpoint) -> [String] {

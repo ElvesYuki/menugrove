@@ -11,17 +11,7 @@ public struct Traffic: Equatable, Sendable {
 
     public static func rate(from old: [String: Traffic], to new: [String: Traffic], seconds: Double) -> Traffic {
         guard seconds > 0, seconds < 5 else { return Traffic() }
-        var down: Double = 0, up: Double = 0
-        for (name, counter) in new {
-            guard let prior = old[name] else { continue }
-            if counter.received >= prior.received { down += Double(counter.received - prior.received) }
-            if counter.sent >= prior.sent { up += Double(counter.sent - prior.sent) }
-        }
-        func perSecond(_ bytes: Double) -> UInt64 {
-            let rate = bytes / seconds
-            return rate >= Double(UInt64.max) ? .max : UInt64(rate)
-        }
-        return Traffic(perSecond(down), perSecond(up))
+        return delta(from: old, to: new)?.perSecond(seconds) ?? Traffic()
     }
 
     public static func format(_ bytes: UInt64) -> String {

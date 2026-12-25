@@ -4,24 +4,31 @@ import GroveCore
 struct Manager: View {
     @EnvironmentObject var model: Launcher
     @State private var targeted = false
-    @State private var proxyTab = false
+    private var proxyTab: Bool { model.managerPage == .proxy }
+    private var monitoring: Bool { model.managerPage == .monitor }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 20) {
                 GroveMark().frame(width: 46, height: 46).padding(.bottom, 12)
-                navigation("应用", "square.grid.2x2.fill", false)
-                navigation("代理", "network", true)
+                navigation("应用", "square.grid.2x2.fill", .apps)
+                navigation("代理", "network", .proxy)
+                navigation("监控", "chart.xyaxis.line", .monitor)
                 Spacer()
                 UpdateControls()
                 LoginItem().padding(.bottom, 22)
             }.frame(width: 92).padding(.top, 44)
             VStack(alignment: .leading, spacing: 16) {
-                StatusBanner()
-                ZStack(alignment: .top) {
-                    applications.opacity(proxyTab ? 0 : 1).disabled(proxyTab).allowsHitTesting(!proxyTab).accessibilityHidden(proxyTab)
-                    ProxyEditor().opacity(proxyTab ? 1 : 0).disabled(!proxyTab).allowsHitTesting(proxyTab).accessibilityHidden(!proxyTab)
-                }.disabled(model.needsRecovery).id(model.needsRecovery)
+                VStack(alignment: .leading, spacing: 16) {
+                    StatusBanner()
+                    ZStack(alignment: .top) {
+                        applications.opacity(proxyTab ? 0 : 1).disabled(proxyTab).allowsHitTesting(!proxyTab).accessibilityHidden(proxyTab)
+                        ProxyEditor().opacity(proxyTab ? 1 : 0).disabled(!proxyTab).allowsHitTesting(proxyTab).accessibilityHidden(!proxyTab)
+                    }.disabled(model.needsRecovery).id(model.needsRecovery)
+                }.disabled(monitoring).opacity(monitoring ? 0 : 1).accessibilityHidden(monitoring).allowsHitTesting(!monitoring)
+                .overlay {
+                    if monitoring { MonitorView(state: model.monitor).disabled(model.needsRecovery) }
+                }
                 Feedback()
             }.padding(22).background(Color.paper, in: RoundedRectangle(cornerRadius: 26)).padding([.trailing, .bottom], 10)
         }.frame(width: 746).background(Color.surface).tint(Color.grove)
@@ -32,17 +39,19 @@ struct Manager: View {
             case .presets: PresetManager()
             }
         }
+        .onAppear { model.monitor.visibility(true) }
+        .onDisappear { model.monitor.visibility(false) }
         .monitorRoutes().task { await model.refresh(fresh: false) }
     }
 
-    private func navigation(_ title: String, _ symbol: String, _ tab: Bool) -> some View {
-        Button { proxyTab = tab } label: {
+    private func navigation(_ title: String, _ symbol: String, _ tab: ManagerPage) -> some View {
+        Button { model.managerPage = tab } label: {
             VStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 17, weight: .medium))
-                    .frame(width: 58, height: 34).background(proxyTab == tab ? Color.mintWash : .clear, in: Capsule())
+                    .frame(width: 58, height: 34).background(model.managerPage == tab ? Color.mintWash : .clear, in: Capsule())
                 Text(title).font(.callout.weight(.medium))
-            }.foregroundStyle(proxyTab == tab ? Color.grove : .secondary).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(proxyTab == tab ? .isSelected : [])
+            }.foregroundStyle(model.managerPage == tab ? Color.grove : .secondary).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(model.managerPage == tab ? .isSelected : [])
     }
 
     private var applications: some View {

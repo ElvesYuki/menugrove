@@ -62,6 +62,10 @@ private struct ConnectionDetails: View {
         let endpoint = model.prefs.target(for: app, global: model.resolved)
         let key = ConnectionKey(entry: app, endpoint: endpoint, network: model.networkID, pid: app.running?.processIdentifier)
         VStack(alignment: .leading, spacing: 14) {
+            if app.running != nil || model.monitor.today.apps[app.id] != nil {
+                MonitorSummary(state: model.monitor, id: app.id)
+                Divider()
+            }
             LabeledContent("启动策略", value: app.policy.label)
             LabeledContent("代理来源", value: model.prefs.sourceName(app))
             LabeledContent("配置地址", value: endpoint.map { $0.kind.rawValue + "  " + $0.address } ?? "尚未识别")

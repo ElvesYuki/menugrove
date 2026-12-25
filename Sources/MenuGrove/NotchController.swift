@@ -190,7 +190,7 @@ private struct NotchContent: View {
     let manage: () -> Void
     let resize: (CGSize) -> Void
     var body: some View {
-        Panel(manage: manage, launch: launch)
+        Panel(manage: manage, launch: launch, narrow: width < 365)
             .frame(width: width)
             .padding(.top, overlap + 10)
             .padding(.bottom, 4)
@@ -206,7 +206,7 @@ private struct NotchContent: View {
 final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let launcher = Launcher()
     private lazy var health = NetworkHealth(launcher)
-    private let meter = SystemMeter()
+    private lazy var meter = SystemMeter(launcher: launcher)
     private var subscription: AnyCancellable?
     private var item: NSStatusItem?
     private var panel: NotchWindow?
@@ -215,6 +215,8 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var outside: Any?
     private var local: Any?
     private var manager: NSWindow?
+
+    func applicationWillTerminate(_ notification: Notification) { launcher.monitor.flush() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
