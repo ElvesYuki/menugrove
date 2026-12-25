@@ -35,6 +35,39 @@ final class Launcher: ObservableObject {
         }
     }
     @Published var managerPage = ManagerPage.apps
+    private(set) var previousTargets = [String: Endpoint]()
+    private var knownTargets = [String: Endpoint]()
+    @Published private var portFailures = [String: Date]()
+
+    func notePort(_ available: Bool, for endpoint: Endpoint) {
+        portFailures = portFailures.filter { $0.value > Date() }
+        let address = endpoint.address
+        guard !available else { portFailures[address] = nil; return }
+        let until = Date().addingTimeInterval(30)
+        portFailures[address] = until
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            if self?.portFailures[address] == until { self?.portFailures[address] = nil }
+        }
+    }
+
+    func availability(_ app: Entry, at date: Date) -> Bool? {
+        guard app.proxy != nil else { return resolved == nil ? nil : reachable }
+        guard let target = prefs.target(for: app, global: nil) else { return nil }
+        return (portFailures[target.address] ?? .distantPast) > date ? false : nil
+    }
+
+    private func updateTargets() {
+        let ids = Set(prefs.apps.map(\.id))
+        previousTargets = previousTargets.filter { ids.contains($0.key) }
+        knownTargets = knownTargets.filter { ids.contains($0.key) }
+        for app in prefs.apps {
+            guard let target = prefs.target(for: app, global: resolved) else { continue }
+            if let old = knownTargets[app.id], old.address != target.address { previousTargets[app.id] = old }
+            knownTargets[app.id] = target
+        }
+    }
+
     @Published var prefs = Preferences() {
         didSet {
             if oldValue.proxy != prefs.proxy {
@@ -57,6 +90,7 @@ final class Launcher: ObservableObject {
                     for app in removed { lastRoutes.removeValue(forKey: app.id) }
                 }
             }
+            updateTargets()
             if !loading { save() }
             if !needsRecovery && oldValue.apps.map(\.id) != prefs.apps.map(\.id) {
                 retainHistory()
@@ -77,7 +111,7 @@ final class Launcher: ObservableObject {
 
     @Published var resolved: Endpoint? {
         didSet {
-            if oldValue != resolved { globalProbeChanged() }
+            if oldValue != resolved { updateTargets(); globalProbeChanged() }
             if let resolved, resolved != lastEndpoint {
                 clearRoutes(keepIndependent: true)
                 lastEndpoint = resolved
@@ -143,7 +177,7 @@ final class Launcher: ObservableObject {
     @Published private(set) var storageError: String?
     @Published private(set) var needsRecovery = false
     private var loading = false
-    private let store: PreferenceStore
+    let store: PreferenceStore
     var hasBackup: Bool { store.hasBackup }
 
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "MenuGrove")) {
@@ -173,6 +207,7 @@ final class Launcher: ObservableObject {
             invalidate()
             storageError = "配置读取失败，已暂停编辑。恢复前会保留原文件。"
         }
+        updateTargets()
         if !needsRecovery {
             retainHistory()
             retainPins()
@@ -217,6 +252,7 @@ final class Launcher: ObservableObject {
     }
 
     func resetNetwork() {
+        portFailures.removeAll()
         network.cancel()
         probes.invalidate()
         listener = ListenerState()
@@ -252,6 +288,22 @@ final class Launcher: ObservableObject {
                 storageError = "配置已无法读取，已暂停编辑。恢复会替换未保存的更改，并保留原文件。"
             }
         }
+    }
+
+    func replaceConfiguration(_ next: Preferences, expected: Preferences) throws {
+        guard !needsRecovery, launchingID == nil, prefs == expected,
+              !next.apps.contains(where: { $0.id == Bundle.main.bundleIdentifier }) else { throw ConfigurationError.stale }
+        try store.replace(next, expected: expected)
+        token = ""
+        routeController = nil
+        invalidate()
+        loading = true
+        prefs = next
+        loading = false
+        storageError = nil
+        message = "配置已恢复，运行中的应用未重启。"
+        if next.proxy.source == .controller { message += " 如需密钥请重新填写。" }
+        Task { await refresh() }
     }
 
     func recover(fromBackup: Bool) {

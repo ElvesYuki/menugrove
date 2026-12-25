@@ -200,7 +200,39 @@ final class NetworkCenter {
         if !keepManual { cancelManual() }
     }
 
+    private(set) var exitResult: ExitInfo?
+    private(set) var exitDate: Date?
+    private(set) var querying = false
+    private var lookup: Task<Void, Never>?
+
+    func clearExit() {
+        lookup?.cancel()
+        lookup = nil
+        querying = false
+        exitResult = nil
+        exitDate = nil
+    }
+
+    func queryExit(_ model: Launcher, fetch: @escaping @Sendable (Endpoint) async throws -> ExitInfo = {
+        try await ProxyService.exitInfo($0)
+    }) {
+        clearExit()
+        guard !model.offline, !asleep, !model.needsRecovery, let endpoint = target(model), endpoint.valid else { return }
+        querying = true
+        lookup = Task { [weak self, weak model] in
+            guard !Task.isCancelled else { return }
+            let result = try? await fetch(endpoint)
+            guard !Task.isCancelled, let self else { return }
+            self.querying = false
+            self.lookup = nil
+            guard let model, !model.offline, !model.needsRecovery, !self.asleep, self.target(model) == endpoint else { return }
+            self.exitResult = result
+            self.exitDate = Date()
+        }
+    }
+
     func cancelManual() {
+        clearExit()
         serial = UUID()
         work?.cancel()
         work = nil

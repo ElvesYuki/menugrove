@@ -5,6 +5,7 @@ import SQLite3
 private struct RouteQuery: Equatable, Sendable {
     var roots: [String: String]
     var endpoints: [String: Endpoint]
+    var previous: [String: Endpoint]
     var generation: UUID
     var controller: Int?
     var statistics: Bool
@@ -14,6 +15,7 @@ private struct RouteDisplay: Equatable, Sendable {
     var values = AppRoutes()
     var source = "正在检查路由"
     var recent = false
+    var oldPeers = Set<String>()
     var peers = Set<String>()
     var addresses = [String: String]()
 }
@@ -33,8 +35,9 @@ private actor RouteReader {
     private var recent = RecentRoutes()
 
     func read(_ query: RouteQuery, token: String) async -> RouteDisplay {
-        let sockets = ProcessConnections(roots: query.roots, endpoints: query.endpoints)
+        let sockets = ProcessConnections(roots: query.roots, endpoints: query.endpoints, previous: query.previous)
         var display = await routes(query, token: token, sockets: sockets)
+        display.oldPeers = sockets.previousPeers
         display.peers = sockets.connected
         display.addresses = query.endpoints.mapValues(\.address)
         return display
@@ -114,7 +117,7 @@ private struct RouteMonitor: ViewModifier {
             }),
             endpoints: Dictionary(uniqueKeysWithValues: model.prefs.apps.compactMap { entry in
                 model.prefs.target(for: entry, global: model.resolved).map { (entry.id, $0) }
-            }), generation: model.routeGeneration,
+            }), previous: model.previousTargets, generation: model.routeGeneration,
             controller: model.routeController?.port ?? (model.prefs.proxy.source == .controller ? model.prefs.proxy.controllerPort : nil),
             statistics: !NSRunningApplication.runningApplications(withBundleIdentifier: "com.follow.clash").isEmpty)
         content.environment(\.appRoutes, current == query ? display : RouteDisplay())
@@ -155,6 +158,7 @@ struct RouteLabel: View {
     @EnvironmentObject private var model: Launcher
     @Environment(\.appRoutes) private var display
     let id: String
+    var entry: Entry? = nil
 
     var body: some View {
         let live = display.values[id] ?? []
@@ -169,10 +173,35 @@ struct RouteLabel: View {
         let symbol = historical ? "clock" : names.isEmpty ? (linked ? "link" : "questionmark.circle")
             : routes == [.direct] ? "arrow.up.right" : "point.3.connected.trianglepath.dotted"
         let source = historical ? "上次观察到的路由，当前出口尚未确认" : display.source
-        Label(summary, systemImage: symbol)
+        if let entry {
+            let state = ProxyEvidence(policy: entry.policy, matched: linked, previous: display.oldPeers.contains(id),
+                                      reachable: model.availability(entry, at: Date()))
+            let tone: Color = switch state {
+            case .connected: .grove
+            case .pending: .orange
+            case .unavailable: .red
+            default: .secondary
+            }
+            HStack(spacing: 4) {
+                Circle().fill(tone).frame(width: 6, height: 6)
+                if names.isEmpty {
+                    Text(state.rawValue).foregroundStyle(tone)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        Text(state.rawValue + " · " + summary).fixedSize()
+                        Text(summary).lineLimit(1).truncationMode(.middle)
+                    }.foregroundStyle(tone)
+                }
+            }.font(.caption.weight(.medium))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(state.rawValue + " " + summary)
+                .help(state.rawValue + " · 仅表示 TCP 首跳观测，不能证明实际出口。\n" + peer + source + "\n" + summary)
+        } else {
+            Label(summary, systemImage: symbol)
             .font(.caption.weight(.medium)).foregroundStyle(historical || (names.isEmpty && !linked) ? Color.secondary : Color.grove)
             .lineLimit(1).truncationMode(.middle)
             .help(peer + source + (names.isEmpty ? "。暂无可归属的数据，不代表直连。" : "\n" + names.joined(separator: " + ")))
+        }
     }
 }
 

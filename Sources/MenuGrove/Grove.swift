@@ -87,7 +87,7 @@ private struct LaunchRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.title).font(.headline).lineLimit(1)
                     if detailed && running {
-                        RouteLabel(id: app.id)
+                        RouteLabel(id: app.id, entry: app)
                     } else if detailed {
                         Label(app.policy.label, systemImage: app.policy.symbol)
                             .font(.caption.weight(.medium)).foregroundStyle(app.policy.tone)

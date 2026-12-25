@@ -90,15 +90,8 @@ extension ProxyService {
 
     // Manual or explicitly scheduled HEAD. Receiving a status is not proof of account access.
     static func diagnose(_ endpoint: Endpoint) async throws -> HTTPSMeasurement {
-        let proxy = try diagnosticProxy(endpoint)
         guard let url = URL(string: "https://chatgpt.com/") else { throw URLError(.badURL) }
-        let config = URLSessionConfiguration.ephemeral
-        config.proxyConfigurations = [proxy]
-        config.urlCredentialStorage = nil
-        config.httpCookieStorage = nil
-        config.urlCache = nil
-        config.timeoutIntervalForResource = 8
-        let session = URLSession(configuration: config, delegate: LocalOnly(), delegateQueue: nil)
+        let session = try diagnosticSession(endpoint)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
@@ -106,5 +99,31 @@ extension ProxyService {
         let (_, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return HTTPSMeasurement(status: http.statusCode, elapsed: start.duration(to: .now))
+    }
+
+    static func diagnosticSession(_ endpoint: Endpoint) throws -> URLSession {
+        let proxy = try diagnosticProxy(endpoint)
+        let config = URLSessionConfiguration.ephemeral
+        config.proxyConfigurations = [proxy]
+        config.urlCredentialStorage = nil
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForResource = 8
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config, delegate: LocalOnly(), delegateQueue: nil)
+    }
+
+    static func exitInfo(_ endpoint: Endpoint) async throws -> ExitInfo {
+        let session = try diagnosticSession(endpoint)
+        defer { session.invalidateAndCancel() }
+        let url = URL(string: "https://ipwho.is/?fields=success,ip,country,region,connection.isp")!
+        let (bytes, response) = try await session.bytes(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < 16384 else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
+        return try ExitInfo(data: data)
     }
 }

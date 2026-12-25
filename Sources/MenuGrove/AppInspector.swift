@@ -91,6 +91,7 @@ private struct ConnectionDetails: View {
                         else if let endpoint { ok = await checkPort(endpoint) }
                         else { ok = false }
                         guard !Task.isCancelled else { return }
+                        if app.proxy != nil, let endpoint { model.notePort(ok, for: endpoint) }
                         portResult = ok ? "可达" : "不可用"
                         do { try await Task.sleep(for: .seconds(30)) } catch { return }
                         portResult = ""

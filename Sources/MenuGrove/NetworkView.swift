@@ -14,6 +14,7 @@ struct NetworkView: View {
     @State private var kind: HealthEventKind?
     @State private var filterID: String?
     @State private var hours = 24
+    @State private var revealedAt: Date?
     @State private var confirming = false
 
     var body: some View {
@@ -125,6 +126,37 @@ struct NetworkView: View {
                     Text("通过所选代理访问以上三个目标。HTTP 为明文，WebSocket 只测试握手与 Ping/Pong。结果不代表应用实际会话或登录状态。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                card {
+                    HStack {
+                        Label("代理出口", systemImage: "globe.asia.australia").font(.headline)
+                        Spacer()
+                        if let date = center.exitDate {
+                            Text(date.formatted(date: .omitted, time: .standard)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if center.querying {
+                            ProgressView().controlSize(.small)
+                            Button("取消") { center.clearExit() }
+                        } else {
+                            Button(center.exitDate == nil ? "查询出口" : "重新查询") {
+                                revealedAt = nil
+                                center.queryExit(model)
+                            }.disabled(model.offline || center.asleep || center.target(model)?.valid != true)
+                        }
+                    }
+                    if let info = center.exitResult, let date = center.exitDate {
+                        HStack {
+                            Text(revealedAt == date ? info.ip : info.masked).monospaced().textSelection(.enabled)
+                            Button(revealedAt == date ? "隐藏" : "显示完整 IP") {
+                                revealedAt = revealedAt == date ? nil : date
+                            }.buttonStyle(.link)
+                        }
+                        Text(info.region + " · " + info.provider).font(.callout)
+                    } else if center.exitDate != nil {
+                        Text("查询失败，请检查代理或稍后重试。").foregroundStyle(.orange)
+                    }
+                    Text("点击后通过所选代理访问 ipwho.is，服务方可见出口 IP。地区仅供参考，分流可能导致应用出口不同。")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.onDisappear { revealedAt = nil; center.clearExit() }
                 Label(center.advice(model), systemImage: "lightbulb")
                     .font(.callout).foregroundStyle(Color.grove)
                     .frame(maxWidth: .infinity, alignment: .leading)
