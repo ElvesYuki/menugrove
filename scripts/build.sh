@@ -4,11 +4,12 @@ cd "$(dirname "$0")/.."
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-version="${MENUGROVE_VERSION:-0.5.0}"
+version="${MENUGROVE_VERSION:-0.6.0}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version" >&2; exit 1; }
-# Preserve old tags. The 0.5.0 preview used build 5.5.0.
+# Preserve old tags. The 0.6.0 preview used build 6.6.0.
 [[ "$version" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || exit 1
-offset=6
+offset=7
+if [[ "$version" =~ ^0\.5\. ]]; then offset=6; fi
 if [[ "$version" =~ ^0\.4\. ]]; then offset=5; fi
 if [[ "$version" =~ ^0\.[0-3]\. ]]; then offset=4; fi
 build_version="$((offset + ${version%%.*})).${version#*.}"
