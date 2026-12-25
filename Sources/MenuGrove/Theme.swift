@@ -96,7 +96,8 @@ struct StatusBanner: View {
                 HStack(spacing: 8) {
                     Circle().fill(model.offline ? .orange : model.reachable == nil ? Color.secondary : model.reachable == true ? .grove : .orange)
                         .frame(width: 9, height: 9).padding(4).background(Color.grove.opacity(0.1), in: Circle())
-                    Text(status)
+                    Text((model.prefs.apps.contains { $0.proxy != nil } ? "全局 · " : "") + status)
+                        .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                         .font(.system(size: compact ? 17 : 21, weight: .bold))
                     if model.resolved != nil {
                         Text(model.detail).font(compact ? .caption : .callout).lineLimit(1).help(model.detail)

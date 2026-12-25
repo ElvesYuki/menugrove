@@ -63,6 +63,7 @@ private struct LaunchRow: View {
     @EnvironmentObject var model: Launcher
     @State private var hovered = false
     let app: Entry
+    let manage: () -> Void
     let launch: (Entry) -> Void
 
     var body: some View {
@@ -93,6 +94,7 @@ private struct LaunchRow: View {
         }
         .buttonStyle(.plain).disabled(model.launchingID != nil)
         .onHover { hovered = $0 }
+        .contextMenu { AppActions(app: app, manage: manage, open: { launch(app) }) }
     }
 }
 
@@ -159,12 +161,12 @@ struct Panel: View {
                 Group {
                     if apps.count <= 7 {
                         VStack(spacing: 0) {
-                            ForEach(apps) { LaunchRow(app: $0, launch: launch) }
+                            ForEach(apps) { LaunchRow(app: $0, manage: manage, launch: launch) }
                         }
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 0) {
-                                ForEach(apps) { LaunchRow(app: $0, launch: launch) }
+                                ForEach(apps) { LaunchRow(app: $0, manage: manage, launch: launch) }
                             }
                         }.frame(height: 7 * 58)
                     }

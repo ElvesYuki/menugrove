@@ -20,7 +20,7 @@ public struct PreferenceStore {
         case .file: valid = proxy.imported?.valid == true
         case .system: valid = true
         }
-        guard valid, proxy.bypass != .custom || !proxy.manual.bypass.utf8.contains(0),
+        guard valid, value.validAppProxies, proxy.bypass != .custom || !proxy.manual.bypass.utf8.contains(0),
               Set(value.apps.map(\.id)).count == value.apps.count else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -54,9 +54,21 @@ public struct PreferenceStore {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // Never rotate an unreadable primary into a good backup.
         if let previous = try readPrimary() {
-            if try decode(previous) == prefs {
+            let prior = try decode(previous)
+            if prior == prefs {
                 try ensureBackup()
                 return
+            }
+            if !prior.hasAppProxies && prefs.hasAppProxies {
+                let snapshot = directory.appendingPathComponent("preferences.before-app-proxies.json")
+                if FileManager.default.fileExists(atPath: snapshot.path) {
+                    // Never silently accept a damaged or post-upgrade rollback file.
+                    guard try !decode(Data(contentsOf: snapshot)).hasAppProxies else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                } else {
+                    try previous.write(to: snapshot, options: .atomic)
+                }
             }
             try previous.write(to: backup, options: .atomic)
             try data.write(to: file, options: .atomic)

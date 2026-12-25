@@ -50,6 +50,7 @@ public struct Entry: Identifiable, Codable, Equatable, Sendable {
     public var id: String
     public var path: String
     public var policy: Policy
+    public var proxy: AppProxy?
     public init(id: String, path: String, policy: Policy = .automatic) {
         self.id = id
         self.path = path
@@ -59,9 +60,11 @@ public struct Entry: Identifiable, Codable, Equatable, Sendable {
 
 public struct Preferences: Codable, Equatable, Sendable {
     public var proxy = ProxySettings()
-    private enum CodingKeys: String, CodingKey { case proxy, endpoint, apps }
+    public var presets: [ProxyPreset] = []
+    private enum CodingKeys: String, CodingKey { case proxy, endpoint, apps, presets }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        presets = try c.decodeIfPresent([ProxyPreset].self, forKey: .presets) ?? []
         apps = try c.decode([Entry].self, forKey: .apps)
         if let settings = try c.decodeIfPresent(ProxySettings.self, forKey: .proxy) {
             proxy = settings
@@ -75,6 +78,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(proxy, forKey: .proxy)
         try c.encode(apps, forKey: .apps)
+        if !presets.isEmpty { try c.encode(presets, forKey: .presets) }
     }
     public var apps: [Entry] = []
     public init() {}

@@ -410,5 +410,5 @@ final class NotchController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         manager?.makeKeyAndOrderFront(nil)
     }
 
-    func windowWillClose(_ notification: Notification) { manager = nil }
+    func windowWillClose(_ notification: Notification) { launcher.inspector = nil; manager = nil }
 }

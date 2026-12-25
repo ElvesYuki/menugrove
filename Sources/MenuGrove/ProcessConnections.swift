@@ -9,7 +9,7 @@ struct ProcessConnections {
     private(set) var connected = Set<String>()
     private(set) var sources = [String: String]()
 
-    init(roots: [String: String], endpoint: Endpoint?) {
+    init(roots: [String: String], endpoints: [String: Endpoint]) {
         var paths = [String]()
         var candidates = [String: Set<String>]()
         let count = max(0, Int(proc_listallpids(nil, 0)))
@@ -21,7 +21,7 @@ struct ProcessConnections {
             guard proc_pidpath(pid, &buffer, 4096) > 0 else { continue }
             let path = buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
             paths.append(path)
-            guard let endpoint, let id = RouteOwners.owner(of: path, roots: roots) else { continue }
+            guard let id = RouteOwners.owner(of: path, roots: roots), let endpoint = endpoints[id] else { continue }
             for source in Self.matches(pid, endpoint) {
                 connected.insert(id)
                 candidates[source, default: []].insert(id)

@@ -24,7 +24,15 @@ struct Manager: View {
                 }.disabled(model.needsRecovery).id(model.needsRecovery)
                 Feedback()
             }.padding(22).background(Color.paper, in: RoundedRectangle(cornerRadius: 26)).padding([.trailing, .bottom], 10)
-        }.frame(width: 746).background(Color.surface).tint(Color.grove).monitorRoutes().task { await model.refresh(fresh: false) }
+        }.frame(width: 746).background(Color.surface).tint(Color.grove)
+        .sheet(item: $model.inspector) { item in
+            switch item {
+            case .details(let app): AppInspector(app: app, edit: false)
+            case .edit(let app): AppInspector(app: app, edit: true)
+            case .presets: PresetManager()
+            }
+        }
+        .monitorRoutes().task { await model.refresh(fresh: false) }
     }
 
     private func navigation(_ title: String, _ symbol: String, _ tab: Bool) -> some View {
@@ -43,6 +51,8 @@ struct Manager: View {
                 Text("我的应用").font(.system(size: 19, weight: .bold))
                 Text("\(model.prefs.apps.count)").foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
+                Button("代理预设", systemImage: "square.stack.3d.up") { model.inspector = .presets }
+                    .buttonStyle(.borderless)
                 RouteSourceButton()
                 Button("添加应用", systemImage: "plus") { model.choose() }
                     .buttonStyle(GroveAction(primary: true))
@@ -69,6 +79,9 @@ struct Manager: View {
                         }
                     }.help(app.path)
                     Spacer()
+                    Button { model.inspector = .details(app) } label: {
+                        Label(model.prefs.sourceName(app), systemImage: "network").lineLimit(1)
+                    }.buttonStyle(.borderless).frame(maxWidth: 104).help("连接详情与代理设置")
                     Menu {
                         Picker("启动策略", selection: $app.policy) {
                             ForEach(Policy.allCases, id: \.self) { policy in
@@ -88,6 +101,9 @@ struct Manager: View {
                         model.prefs.apps.removeAll { $0.id == app.id }
                     }.labelStyle(.iconOnly).buttonStyle(.borderless).help("从列表移除，保留应用")
                 }.padding(.vertical, 9).padding(.horizontal, 8)
+                .contextMenu {
+                    AppActions(app: app, manage: {}, open: { model.launch(app) {} })
+                }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }.onMove { model.prefs.apps.move(fromOffsets: $0, toOffset: $1) }

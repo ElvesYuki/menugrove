@@ -4,7 +4,7 @@ import SQLite3
 
 private struct RouteQuery: Equatable, Sendable {
     var roots: [String: String]
-    var endpoint: Endpoint?
+    var endpoints: [String: Endpoint]
     var generation: UUID
     var controller: Int?
     var statistics: Bool
@@ -15,7 +15,7 @@ private struct RouteDisplay: Equatable, Sendable {
     var source = "正在检查路由"
     var recent = false
     var peers = Set<String>()
-    var address = ""
+    var addresses = [String: String]()
 }
 
 private enum RoutesKey: EnvironmentKey {
@@ -33,10 +33,10 @@ private actor RouteReader {
     private var recent = RecentRoutes()
 
     func read(_ query: RouteQuery, token: String) async -> RouteDisplay {
-        let sockets = ProcessConnections(roots: query.roots, endpoint: query.endpoint)
+        let sockets = ProcessConnections(roots: query.roots, endpoints: query.endpoints)
         var display = await routes(query, token: token, sockets: sockets)
         display.peers = sockets.connected
-        display.address = query.endpoint?.address ?? ""
+        display.addresses = query.endpoints.mapValues(\.address)
         return display
     }
 
@@ -112,7 +112,9 @@ private struct RouteMonitor: ViewModifier {
                 guard let path = entry.running?.bundleURL?.path else { return nil }
                 return (entry.id, path)
             }),
-            endpoint: model.resolved, generation: model.routeGeneration,
+            endpoints: Dictionary(uniqueKeysWithValues: model.prefs.apps.compactMap { entry in
+                model.prefs.target(for: entry, global: model.resolved).map { (entry.id, $0) }
+            }), generation: model.routeGeneration,
             controller: model.routeController?.port ?? (model.prefs.proxy.source == .controller ? model.prefs.proxy.controllerPort : nil),
             statistics: !NSRunningApplication.runningApplications(withBundleIdentifier: "com.follow.clash").isEmpty)
         content.environment(\.appRoutes, current == query ? display : RouteDisplay())
@@ -126,7 +128,7 @@ private struct RouteMonitor: ViewModifier {
                     guard !Task.isCancelled, query.generation == model.routeGeneration else { return }
                     model.rememberRoutes(next.values, generation: query.generation)
                     if display != next { display = next }
-                    if query.endpoint == nil && query.controller == nil && !query.statistics { return }
+                    if query.endpoints.isEmpty && query.controller == nil && !query.statistics { return }
                     do { try await Task.sleep(for: .seconds(2)) } catch { return }
                 }
             }
@@ -135,6 +137,18 @@ private struct RouteMonitor: ViewModifier {
 
 extension View {
     func monitorRoutes() -> some View { modifier(RouteMonitor()) }
+}
+
+struct PeerLabel: View {
+    @Environment(\.appRoutes) private var display
+    let id: String
+    var body: some View {
+        if display.peers.contains(id), let address = display.addresses[id] {
+            Label("已连接 " + address, systemImage: "link").foregroundStyle(Color.grove)
+        } else {
+            Text("未观察到匹配连接").foregroundStyle(.secondary)
+        }
+    }
 }
 
 struct RouteLabel: View {
@@ -149,7 +163,7 @@ struct RouteLabel: View {
         let names = routes.map(\.title).sorted()
         let linked = display.peers.contains(id)
         let unknown = linked ? "已连代理 · 节点未知" : "路由未知"
-        let peer = linked ? "已连接 " + display.address + "\n" : ""
+        let peer = linked ? "已连接 " + (display.addresses[id] ?? "") + "\n" : ""
         let prefix = historical ? "上次 · " : display.recent ? "近期 · " : ""
         let summary = names.isEmpty ? unknown : prefix + names.joined(separator: " + ")
         let symbol = historical ? "clock" : names.isEmpty ? (linked ? "link" : "questionmark.circle")

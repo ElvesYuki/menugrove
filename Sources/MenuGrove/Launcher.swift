@@ -23,11 +23,16 @@ final class Launcher: ObservableObject {
                 if oldValue.proxy.controllerPort != prefs.proxy.controllerPort || prefs.proxy.source != .controller {
                     token = ""
                 }
-                invalidate()
+                let controllerChanged = oldValue.proxy.source == .controller || prefs.proxy.source == .controller
+                invalidate(keepIndependent: !controllerChanged)
             }
-            if oldValue.apps != prefs.apps {
-                let paths = Dictionary(uniqueKeysWithValues: prefs.apps.map { ($0.id, $0.path) })
-                let removed = oldValue.apps.filter { paths[$0.id] != $0.path }
+            if oldValue.apps != prefs.apps || oldValue.presets != prefs.presets {
+                let entries = Dictionary(uniqueKeysWithValues: prefs.apps.map { ($0.id, $0) })
+                let removed = oldValue.apps.filter { old in
+                    guard let new = entries[old.id] else { return true }
+                    return old.path != new.path || old.proxy != new.proxy ||
+                        oldValue.target(for: old, global: nil) != prefs.target(for: new, global: nil)
+                }
                 if !removed.isEmpty {
                     routeGeneration = UUID()
                     for app in removed { lastRoutes.removeValue(forKey: app.id) }
@@ -40,7 +45,7 @@ final class Launcher: ObservableObject {
     @Published var resolved: Endpoint? {
         didSet {
             if let resolved, resolved != lastEndpoint {
-                clearRoutes()
+                clearRoutes(keepIndependent: true)
                 lastEndpoint = resolved
             }
         }
@@ -59,9 +64,15 @@ final class Launcher: ObservableObject {
     private var lastEndpoint: Endpoint?
     @Published private(set) var lastRoutes = AppRoutes()
 
-    private func clearRoutes() {
+    private func clearRoutes(keepIndependent: Bool = false) {
         routeGeneration = UUID()
-        if !lastRoutes.isEmpty { lastRoutes = [:] }
+        guard !lastRoutes.isEmpty else { return }
+        if keepIndependent {
+            let ids = Set(prefs.apps.filter { $0.proxy != nil }.map(\.id))
+            lastRoutes = lastRoutes.filter { ids.contains($0.key) }
+        } else {
+            lastRoutes = [:]
+        }
     }
 
     // Only positive observations can replace the last known routes for an app.
@@ -90,6 +101,8 @@ final class Launcher: ObservableObject {
     private var latestRequest = UUID()
     @Published var message = ""
     @Published var launchingID: String?
+    @Published var inspector: AppInspection?
+    var networkID: UUID { probes.generation }
     @Published private(set) var storageError: String?
     @Published private(set) var needsRecovery = false
     private var loading = false
@@ -122,9 +135,9 @@ final class Launcher: ObservableObject {
         }
     }
 
-    private func invalidate() {
-        if needsRecovery { routeController = nil }
-        clearRoutes()
+    private func invalidate(keepIndependent: Bool = false) {
+        if needsRecovery { routeController = nil; inspector = nil }
+        clearRoutes(keepIndependent: keepIndependent && !needsRecovery)
         lastEndpoint = nil
         resetNetwork()
     }
@@ -283,18 +296,31 @@ final class Launcher: ObservableObject {
         await refresh()
     }
 
-    func launch(_ entry: Entry, onSuccess: @escaping @MainActor () -> Void) {
-        guard !needsRecovery, launchingID == nil else { return }
+    func checkedEndpoint(for entry: Entry) async -> Endpoint? {
+        guard !needsRecovery, entry.policy != .standard else { return nil }
+        if entry.proxy == nil { return await probe(fresh: true) }
+        guard let target = prefs.target(for: entry, global: nil), target.valid,
+              await checkPort(target) else { return nil }
+        return target
+    }
+
+    func launch(_ entry: Entry, restart: RestartRequest? = nil, onSuccess: @escaping @MainActor () -> Void) {
+        guard !needsRecovery, launchingID == nil, prefs.apps.contains(entry) else { return }
+        guard entry.proxy == nil || prefs.target(for: entry, global: nil)?.valid == true else {
+            message = "应用代理配置无效，请先检查预设"
+            return
+        }
         message = ""
         func activate(_ app: NSRunningApplication) {
             if app.isActive || app.activate(options: []) { onSuccess() }
             else { message = "无法切换到 \(entry.title)，请重试" }
         }
-        if let app = entry.running { activate(app); return }
+        if restart == nil, let app = entry.running { activate(app); return }
         guard let url = entry.url else { message = "应用已移动，请重新添加"; return }
         let generation = probes.generation
         launchingID = entry.id
         let settings = prefs.proxy
+        let fixed = prefs.target(for: entry, global: nil)
         let secret = token
         Task {
             defer { launchingID = nil }
@@ -302,17 +328,44 @@ final class Launcher: ObservableObject {
                 message = "网络或配置已变化，请重新打开应用"
                 return
             }
-            let endpoint = entry.policy == .standard ? nil : await probe(fresh: true)
+            if let restart {
+                guard restart.entry == entry, restart.current(in: self) else {
+                    message = "配置或网络已变化，已取消重启"
+                    return
+                }
+                let preflight = await checkedEndpoint(for: entry)
+                if entry.policy == .required && preflight == nil {
+                    message = "必需的代理不可用，未退出应用"
+                    return
+                }
+                guard await restart.quit(in: self) else {
+                    message = "退出被取消、超时或配置变化，已停止重启"
+                    return
+                }
+                guard restart.current(in: self), entry.running == nil else {
+                    message = "应用状态或配置已变化，已停止重启"
+                    return
+                }
+            }
+            let endpoint = await checkedEndpoint(for: entry)
             guard !needsRecovery, generation == probes.generation else {
                 message = "网络或配置已变化，请重新打开应用"
                 return
             }
             guard prefs.proxy == settings, token == secret,
-                  prefs.apps.contains(where: { $0.id == entry.id && $0.path == entry.path && $0.policy == entry.policy }) else {
+                  prefs.apps.contains(entry), prefs.target(for: entry, global: nil) == fixed, entry.url == url else {
                 message = "配置已变化，请重新启动"
                 return
             }
-            if let app = entry.running { activate(app); return }
+            if let restart, !restart.current(in: self) {
+                message = "代理地址发生变化，已停止重启，请确认后重新打开"
+                return
+            }
+            if let app = entry.running {
+                if restart == nil { activate(app) }
+                else { message = "应用已自行重开，请检查代理连接" }
+                return
+            }
             guard let env = (endpoint ?? settings.manual).environment(for: entry.policy, reachable: endpoint != nil) else {
                 message = "代理不可用，已阻止启动 \(entry.title)"
                 return
