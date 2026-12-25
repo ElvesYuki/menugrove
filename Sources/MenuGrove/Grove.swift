@@ -83,7 +83,7 @@ private struct LaunchRow: View {
                 if model.launchingID == app.id {
                     ProgressView().controlSize(.small)
                 } else {
-                    Label(running ? "切换" : "启动", systemImage: running ? "macwindow.on.rectangle" : "arrow.up.right").fixedSize()
+                    Label("打开", systemImage: running ? "macwindow.on.rectangle" : "arrow.up.right").fixedSize()
                         .font(.callout).foregroundStyle(hovered ? Color.grove : .secondary)
                 }
             }
