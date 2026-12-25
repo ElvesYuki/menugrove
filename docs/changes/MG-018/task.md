@@ -2,7 +2,7 @@
 
 [共享登记](../../roadmap/MG-018.md) · [行为与恢复说明](../../specs/network.md)
 
-登记基线 451f709，工作分支 codex/MG-018-network。Codex 负责实施，风险 S，待独立人工审查。合并或取消前保留登记的共享资源。
+登记基线 451f709，工作分支 codex/MG-018-network。Codex 负责实施，风险 S，用户已独立审查通过。合并或取消前保留登记的共享资源。
 
 ## 实施与验证
 
@@ -15,10 +15,10 @@
 
 ## 合并前人工审查清单
 
-- [ ] 核对 NetworkCenter.swift 和 NotchController.swift。仅主动打开通知才申请权限，拒绝后保持关闭。检查短暂掉线抑制、持续异常去重和可选恢复提醒。
-- [ ] 核对 ConnectionDiagnostics.swift、ProxyService.swift 和 NetworkCenter.swift。默认手动，定时仅对全局代理执行 HTTPS。完整诊断使用页面列出的三个目标，独立代理不可用时不改走全局或直连。结果不能判定 Codex 当前会话协议。
-- [ ] 核对 NetworkJournal.swift 和 NetworkCenter.swift。历史最多保留七天，路由变化默认关闭，开启后仅记应用标识和变化类型，关闭时删除。清空记录保留选项。
-- [ ] 核对 DiagnosticReport.swift 和 NetworkView.swift。报告仅从允许字段生成，预览后由用户主动复制或保存，无自动上传。检查无节点、应用标识、路径、代理地址、认证信息及原始错误。
-- [ ] 确认回退步骤。关闭通知和定时，清空历史，必要时在系统设置撤销通知权限。退出后移走 network-health.json，恢复 v0.6.0 即可，原有配置与流量文件保留。
+- [x] 核对 NetworkCenter.swift 和 NotchController.swift。仅主动打开通知才申请权限，拒绝后保持关闭。检查短暂掉线抑制、持续异常去重和可选恢复提醒。
+- [x] 核对 ConnectionDiagnostics.swift、ProxyService.swift 和 NetworkCenter.swift。默认手动，定时仅对全局代理执行 HTTPS。完整诊断使用页面列出的三个目标，独立代理不可用时不改走全局或直连。结果不能判定 Codex 当前会话协议。
+- [x] 核对 NetworkJournal.swift 和 NetworkCenter.swift。历史最多保留七天，路由变化默认关闭，开启后仅记应用标识和变化类型，关闭时删除。清空记录保留选项。
+- [x] 核对 DiagnosticReport.swift 和 NetworkView.swift。报告仅从允许字段生成，预览后由用户主动复制或保存，无自动上传。检查无节点、应用标识、路径、代理地址、认证信息及原始错误。
+- [x] 确认回退步骤。关闭通知和定时，清空历史，必要时在系统设置撤销通知权限。退出后移走 network-health.json，恢复 v0.6.0 即可，原有配置与流量文件保留。
 
 开发版已按用户授权备份、安装、重启。合并前复审修正全局端口状态变化后诊断结果失效的问题，保留独立代理诊断。新增回归测试并复测两种隔离代理。发布由 MG-019 跟进。
