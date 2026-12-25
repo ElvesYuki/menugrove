@@ -5,3 +5,5 @@
 - `git diff --check`、`./scripts/build.sh`、`./scripts/package-dmg.sh v0.3.0` 通过。挂载验证应用、双架构、临时签名、Sparkle 公钥和 SHA-256。保留通用 DMG 和既有更新地址。
 - 未在 Intel 实机上运行，未实际切换 Wi-Fi 或睡眠唤醒，未做外网测速。未公证。发布后从公开地址重新下载校验。
 - v0.3.0 标签指向 7a17b9e。按后续要求，README、发布说明、附件展示名及发布标题标明 Universal，同时保留已签名的文件地址。后续标签自动设置展示名。YAML 解析、Bash 语法及模拟 gh 参数检查通过。
+- GitHub Actions 51701407110 等待 macOS 构建机超过 7 分钟，确认未开始后取消。核对标签源码、构建脚本一致，使用校验过的 Sparkle 2.11.0 工具在本地签名并发布 [v0.3.0](https://github.com/ElvesYuki/menugrove/releases/tag/v0.3.0)。后续标签仍由 Actions 发布。
+- 从最新版本公开下载地址取回三个附件，验证清单和 DMG 的 Ed25519 签名、应用标识、版本、SHA-256、双架构与 macOS 15 最低要求、临时签名均通过。发布包 3,808,269 字节。未更改本机安装版本，未实测本次应用内安装。
